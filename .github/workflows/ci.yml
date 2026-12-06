@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun test
+
+  package:
+    # the published tarball must import cleanly on every supported Node and contain only web/core
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [20, 22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Pack
+        run: npm pack
+      - name: Only web/core and the standard files are published
+        run: |
+          tar -tzf vault2fa-*.tgz | sort > files.txt
+          cat files.txt
+          if grep -vE '^package/(web/core/[^/]+\.(js|d\.ts)|package\.json|README(\.vi)?\.md|LICENSE)$' files.txt; then
+            echo "::error::unexpected file in the npm package"; exit 1
+          fi
+      - name: Import the packed package and compute an RFC 6238 code
+        run: |
+          mkdir smoke && cd smoke && npm init -y >/dev/null && npm i ../vault2fa-*.tgz
+          node --input-type=module -e '
+            import { totp, parseOtpauth, OtpError } from "vault2fa";
+            const key = new TextEncoder().encode("12345678901234567890");
+            const code = await totp(key, { digits: 8 }, 59_000);
+            if (code !== "94287082") throw new Error("RFC 6238 vector failed: " + code);
+            try { parseOtpauth("nope"); throw new Error("no error"); } catch (e) { if (!(e instanceof OtpError)) throw e; }
+            console.log("ok", code);
+          '
+      - name: Type declarations compile
+        if: matrix.node == 22
+        run: npx -y -p typescript@5 tsc --noEmit --strict --lib es2022,dom smoke/node_modules/vault2fa/web/core/index.d.ts

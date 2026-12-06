@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0f172a">
+  <title>Privacy Policy – Vault2FA</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="icon" href="favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="screen prose">
+    <div class="topbar">
+      <a class="brand" href="./" style="color:inherit;text-decoration:none"><img src="icon.svg" alt="" width="36" height="36"><strong>Vault2FA</strong></a>
+    </div>
+    <h1>Privacy Policy</h1>
+    <p class="muted small">Last updated: 6 December 2026 · Applies to https://2fa.metoolzy.com, operated by metoolzy.com.</p>
+
+    <p>Vault2FA is an open-source two-factor authentication (TOTP) tool. It is built so that we never see your 2FA secrets, your codes or your vault.</p>
+
+    <h2>What stays on your device</h2>
+    <ul>
+      <li><strong>Quick codes:</strong> secrets you paste are processed in your browser only. They are not sent to any server and not saved. The text box is cleared after 5 minutes in the background.</li>
+      <li><strong>Vault:</strong> tokens you save are encrypted in your browser (AES-256-GCM with a key derived from your password using PBKDF2-SHA256) and stored in your browser's local storage. We never receive your vault password or the key.</li>
+      <li>Your language choice is stored in local storage. We use no cookies and no advertising or tracking scripts.</li>
+    </ul>
+
+    <h2>Google Drive sync (optional)</h2>
+    <ul>
+      <li>If you turn on Google Drive sync, the app asks Google for one permission: <code>https://www.googleapis.com/auth/drive.appdata</code>. It lets the app create and read <strong>one file in a hidden app folder of your own Google Drive</strong>. The app cannot see, open or change any other file in your Drive.</li>
+      <li>That file contains only your vault, already encrypted on your device. Your browser talks to Google directly. The file and your Google access token never pass through our servers.</li>
+      <li>The access token is kept in memory for about one hour and is never stored or sent to us.</li>
+      <li>Vault2FA's use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. We do not use this data for advertising, sell it, or let humans read it.</li>
+      <li>To remove access: choose <em>Turn off sync</em> in the app, then revoke Vault2FA at <a href="https://myaccount.google.com/permissions">myaccount.google.com/permissions</a>. To delete the file, open Google Drive → Settings → Manage apps → Vault2FA → Delete hidden app data.</li>
+    </ul>
+
+    <h2>What our hosting sees</h2>
+    <p>The site is served by Cloudflare. Like any web host, Cloudflare processes technical data such as your IP address and browser type to deliver the page and protect it from abuse. We do not combine this with anything else, and it never includes your secrets or codes.</p>
+
+    <h2>Children</h2>
+    <p>The service is not directed at children under 13.</p>
+
+    <h2>Changes and contact</h2>
+    <p>We will update this page if anything changes; the date above shows the latest version. See also our <a href="terms.html">Terms of Service</a>. Questions: <a href="mailto:metoolzy.com@gmail.com">metoolzy.com@gmail.com</a>.</p>
+
+    <footer class="muted small center"><a href="./">← Back to Vault2FA</a></footer>
+  </main>
+</body>
+</html>

@@ -1,0 +1,92 @@
+<p align="center"><img src="https://raw.githubusercontent.com/tannht/vault2fa/main/web/logo.svg" alt="Vault2FA" width="360"></p>
+
+# Vault2FA
+
+Open-source 2FA (TOTP) authenticator. **Codes are computed in your browser**. Nothing is sent to a server just to
+get a code. Optionally keep an **end-to-end encrypted vault** synced through Google Drive or Cloudflare.
+
+[![npm](https://img.shields.io/npm/v/vault2fa)](https://www.npmjs.com/package/vault2fa) [![CI](https://github.com/tannht/vault2fa/actions/workflows/ci.yml/badge.svg)](https://github.com/tannht/vault2fa/actions/workflows/ci.yml)
+
+[Live demo](https://2fa.metoolzy.com) · [Tiếng Việt](https://github.com/tannht/vault2fa/blob/main/README.vi.md) · [Integrate into your site](https://github.com/tannht/vault2fa/blob/main/docs/integration.md) · [Security](https://github.com/tannht/vault2fa/blob/main/SECURITY.md) · [Changelog](https://github.com/tannht/vault2fa/blob/main/CHANGELOG.md)
+
+- **Quick codes**: paste `SECRET`, `name|SECRET` or `otpauth://…` lines and get live codes. Nothing is stored or sent.
+- **Vault**: an encrypted token list (PBKDF2-SHA256 600k + AES-256-GCM), offline-first PWA, QR scan, encrypted backup.
+- **Sync**: Google Drive (`appDataFolder`, no server needed) or a Cloudflare Worker + D1 (free tier, one command).
+  Sync targets only ever store the encrypted file.
+- **Library**: framework-free ES modules (`vault2fa`). Works in browsers, Node ≥ 20, Bun, Deno and Workers. Errors carry stable codes for your own i18n.
+
+## Repository layout
+```
+web/core/     the library (the only part published to npm, as "vault2fa"): otp, quick, vault, sync, errors + index.d.ts
+web/          reference PWA (Quick codes + Vault; English default, also zh, es, hi, ar, fr, bn, pt, ru, id, vi), deployable as static files
+worker/       sync API: Cloudflare Worker + D1 (also runs under Bun via server.js); not in the npm package
+test/         bun test: RFC 6238 vectors, crypto, merge, sync, Drive (fake API), server
+```
+
+## Use the library
+```bash
+npm i vault2fa
+```
+```js
+import { parseLines, quickCodes, formatResults, OtpError } from "vault2fa";
+
+const results = await quickCodes(parseLines("GitHub|JBSWY3DPEHPK3PXP"));
+// [{ line, label: "GitHub", token: {...}, code: "123456", remaining: 17 }]
+results.filter((r) => r.error).forEach((r) => console.log(r.error.code)); // e.g. "INVALID_SECRET"
+```
+TypeScript types are included. See [docs/integration.md](https://github.com/tannht/vault2fa/blob/main/docs/integration.md) for a Next.js tool page, the vault API and sync.
+
+## Run the reference app
+| Option | Command | New device joins with |
+|---|---|---|
+| **Cloudflare** (recommended) | `npx wrangler d1 create vault2fa` → paste the id into `wrangler.toml` → set `syncUrl` in `web/config.js` → `npx wrangler deploy` | pairing code + vault password |
+| **Google Drive** | host `web/` anywhere, set `googleClientId` in `web/config.js` ([setup](#google-drive-setup)) | Google sign-in + vault password |
+| **Self-host** | set `syncUrl`, then `bun start` (behind HTTPS; `TRUST_PROXY=1` behind a reverse proxy) | pairing code + vault password |
+| **Static only** | serve `web/` from any static host | encrypted backup file |
+
+Hosting the app for others but not paying for their sync? Deploy the Worker **without** the `[[d1_databases]]` block: `/api/*` then returns 404, and users sync through Google Drive or their own Worker.
+
+HTTPS is required outside `localhost`, because WebCrypto, service workers and the camera need a secure context.
+
+### Google Drive setup
+1. Google Cloud Console → enable the **Google Drive API**.
+2. OAuth consent screen: add the scope `https://www.googleapis.com/auth/drive.appdata`. The app can only see its own hidden folder.
+3. Credentials → OAuth client ID → **Web application** → *Authorized JavaScript origins* = your site's origin.
+4. Put the client ID in `web/config.js`.
+
+## Security model (short)
+- The vault file is `{ v:2, kdf:{PBKDF2-SHA256, 600000, random salt}, iv, ct }`. The header is authenticated as AES-GCM AAD, and KDF settings below 100k are refused.
+- The AES key is non-extractable and lives in memory only. The app locks after 5 minutes in the background.
+- The sync server stores a random vault id, a hash of a random 256-bit token, and ciphertext. A leaked pairing code exposes only ciphertext.
+- **There is no password recovery.**
+
+Details, threat model and how to report a vulnerability: [SECURITY.md](SECURITY.md).
+
+## Known limitations
+- Google Drive has no compare-and-swap, so two devices writing within the same instant can overwrite each other. The next sync merges again.
+- The Google access token is kept in memory (about 1 hour). Renewing it needs a tap.
+- QR scanning uses `BarcodeDetector` (Chromium/Android). On Safari and Firefox, paste the link or type the secret instead.
+- TOTP only (no HOTP or Steam). Changing the vault password is not implemented yet.
+
+## Development
+```bash
+bun test          # unit + integration tests
+bun start         # http://localhost:8787
+npx wrangler dev  # same app on the Workers runtime
+```
+To add a language, copy the `en` block in `web/i18n.js`. A test checks that every language has every key and the same {placeholders}; add RTL languages to `RTL`.
+`npm run deploy` is the maintainer's own deploy: it needs the git-ignored `config.deploy.js` (a copy of `web/config.js`
+with real values) and `wrangler.deploy.toml`. For your own deploy, edit `web/config.js` and `wrangler.toml` instead.
+To add a sync target, implement `{ pull() → {file, rev}, push(file, rev) }` and throw `Conflict` when `rev` is stale.
+
+## Releasing (maintainers)
+Only `web/core` is published. Add the changes under a new heading in `CHANGELOG.md`, then:
+```bash
+npm version patch   # or minor / major: bumps package.json and creates the vX.Y.Z tag
+git push --follow-tags
+```
+The `Release` workflow runs the tests, checks that the tag matches `package.json`, publishes to npm with provenance
+(secret `NPM_TOKEN`) and creates a GitHub Release whose notes are that version's CHANGELOG section.
+
+## License
+MIT

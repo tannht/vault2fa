@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="linear-gradient-1" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#22c55e"/>
+      <stop offset="1" stop-color="#15803d"/>
+    </linearGradient>
+  </defs>
+  <title>vault2fa-app-icon</title>
+  <g id="Layer_1" data-name="Layer 1">
+    <rect x="0" y="0" width="512" height="512" fill="url(#linear-gradient-1)"/>
+    <path d="M256 92 L392 140 L392 246 C392 334 334 394 256 424 C178 394 120 334 120 246 L120 140 Z" fill="#ffffff"/>
+    <path d="M256 178 C299.078 178 334 212.922 334 256 C334 299.078 299.078 334 256 334 C212.922 334 178 299.078 178 256" fill="none" stroke="#22c55e" stroke-width="18" stroke-linecap="round" stroke-miterlimit="10"/>
+    <circle cx="256" cy="242" r="28" fill="#14532d"/>
+    <polygon points="245,256 267,256 276,312 236,312" fill="#14532d"/>
+  </g>
+</svg>

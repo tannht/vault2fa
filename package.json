@@ -1,0 +1,56 @@
+{
+  "name": "vault2fa",
+  "version": "1.0.0",
+  "description": "Framework-free TOTP / 2FA core (RFC 6238), end-to-end encrypted vault and pluggable sync (Google Drive, Cloudflare). Zero dependencies, browsers and Node 20+.",
+  "license": "MIT",
+  "author": "metoolzy.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tannht/vault2fa.git"
+  },
+  "homepage": "https://github.com/tannht/vault2fa#readme",
+  "bugs": {
+    "url": "https://github.com/tannht/vault2fa/issues"
+  },
+  "type": "module",
+  "main": "./web/core/index.js",
+  "types": "./web/core/index.d.ts",
+  "keywords": [
+    "2fa",
+    "totp",
+    "otp",
+    "authenticator",
+    "rfc6238",
+    "webcrypto",
+    "e2ee",
+    "cloudflare-workers",
+    "google-drive"
+  ],
+  "exports": {
+    ".": {
+      "types": "./web/core/index.d.ts",
+      "default": "./web/core/index.js"
+    }
+  },
+  "files": [
+    "web/core"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "bun server.js",
+    "test": "bun test",
+    "cf:dev": "wrangler dev",
+    "cf:deploy": "wrangler deploy",
+    "deploy": "rm -rf dist && cp -R web dist && cp config.deploy.js dist/config.js && npx wrangler deploy -c wrangler.deploy.toml"
+  },
+  "devDependencies": {
+    "wrangler": "^4"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}

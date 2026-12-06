@@ -1,0 +1,14 @@
+data.sqlite*
+.playwright-mcp/
+node_modules/
+*.backup.json
+.impeccable/
+.wrangler/
+wrangler.deploy.toml
+config.deploy.js
+dist/
+.env
+.env.*
+.DS_Store
+.claude/
+*.tgz
