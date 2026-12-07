@@ -7,7 +7,7 @@ get a code. Optionally keep an **end-to-end encrypted vault** synced through Goo
 
 [![npm](https://img.shields.io/npm/v/vault2fa)](https://www.npmjs.com/package/vault2fa) [![CI](https://github.com/tannht/vault2fa/actions/workflows/ci.yml/badge.svg)](https://github.com/tannht/vault2fa/actions/workflows/ci.yml)
 
-[Live demo](https://2fa.metoolzy.com) · [Tiếng Việt](https://github.com/tannht/vault2fa/blob/main/README.vi.md) · [Integrate into your site](https://github.com/tannht/vault2fa/blob/main/docs/integration.md) · [Security](https://github.com/tannht/vault2fa/blob/main/SECURITY.md) · [Changelog](https://github.com/tannht/vault2fa/blob/main/CHANGELOG.md)
+[Live demo](https://vault2fa.io.vn) · [Tiếng Việt](https://github.com/tannht/vault2fa/blob/main/README.vi.md) · [Integrate into your site](https://github.com/tannht/vault2fa/blob/main/docs/integration.md) · [Security](https://github.com/tannht/vault2fa/blob/main/SECURITY.md) · [Changelog](https://github.com/tannht/vault2fa/blob/main/CHANGELOG.md)
 
 - **Quick codes**: paste `SECRET`, `name|SECRET` or `otpauth://…` lines and get live codes. Nothing is stored or sent.
 - **Vault**: an encrypted token list (PBKDF2-SHA256 600k + AES-256-GCM), offline-first PWA, QR scan, encrypted backup.
