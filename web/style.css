@@ -7,6 +7,7 @@ body { margin:0; background:var(--bg); color:var(--fg); min-height:100dvh; }
 h1 { margin:0; font-size:1.6rem; } h2 { margin-top:0; }
 .topbar { display:flex; justify-content:space-between; align-items:center; gap:12px; margin:8px 0 12px; }
 .brand { display:flex; gap:10px; align-items:center; font-size:1.2rem; }
+.brand h1 { font-size:inherit; font-weight:700; margin:0; }
 .topbar select { width:auto; margin:0; padding:8px; }
 .tabs { display:flex; gap:4px; background:var(--card); padding:4px; border-radius:12px; margin-bottom:16px; }
 .tabs button { flex:1; background:transparent; color:var(--muted); }
