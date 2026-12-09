@@ -66,7 +66,13 @@ export async function handleApi(req, { db, allowCreate = async () => true }) {
 
 export default {
   async fetch(req, env) {
-    if (new URL(req.url).pathname.startsWith("/api/")) {
+    const url = new URL(req.url);
+    // plain http breaks WebCrypto, the service worker and Google sign-in (origin_mismatch): always upgrade
+    if (url.protocol === "http:" && !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) {
+      url.protocol = "https:";
+      return Response.redirect(url.href, 301);
+    }
+    if (url.pathname.startsWith("/api/")) {
       // no D1 binding = static-only deploy (Quick codes, local vault, Drive): no hosted sync for strangers
       if (!env.DB) return Response.json({ error: "sync disabled on this host" }, { status: 404 });
       // CREATE_LIMIT is an optional Workers rate-limit binding (see wrangler.toml)

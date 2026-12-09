@@ -236,6 +236,9 @@ test("worker: without a D1 binding the sync API is off and assets still serve", 
   const env = { ASSETS: { fetch: async () => new Response("page") } };
   expect((await worker.fetch(new Request("https://x.test/api/vaults", { method: "POST" }), env)).status).toBe(404);
   expect(await (await worker.fetch(new Request("https://x.test/"), env)).text()).toBe("page");
+  const r = await worker.fetch(new Request("http://x.test/a?b=1"), env); // http is upgraded, localhost is not
+  expect([r.status, r.headers.get("location")]).toEqual([301, "https://x.test/a?b=1"]);
+  expect(await (await worker.fetch(new Request("http://localhost:8787/"), env)).text()).toBe("page");
 });
 
 test("sync: a target holding another vault fails with DECRYPT_FAILED (app then offers to join it)", async () => {
