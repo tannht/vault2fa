@@ -21,6 +21,23 @@ export async function syncVault(provider, session, vault) {
   throw new OtpError("SYNC_CONFLICT");
 }
 
+// Changing the password: replace the target's file with one sealed by the new session, after merging what is there
+// (sealed with the old password, or already with the new one if a retry or another device got there first).
+// Throws DECRYPT_FAILED if the target holds a vault with yet another password, so the caller changes nothing.
+export async function rekeyVault(provider, oldSession, newSession, vault) {
+  for (let i = 0; i < 3; i++) {
+    const remote = await provider.pull();
+    if (remote.file) vault = merge(vault, await open(oldSession, remote.file).catch(() => open(newSession, remote.file)));
+    try {
+      await provider.push(await seal(newSession, vault), remote.rev);
+      return vault;
+    } catch (e) {
+      if (!(e instanceof Conflict)) throw e;
+    }
+  }
+  throw new OtpError("SYNC_CONFLICT");
+}
+
 // Joining a sync target that already holds a *different* vault (another salt/password):
 // unlock that vault with its password, fold this device's tokens into it, and adopt its key.
 export async function joinRemote(provider, session, vault, askPassword) {

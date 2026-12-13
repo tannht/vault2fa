@@ -4,6 +4,12 @@ All notable changes to the `vault2fa` npm package (`app/core`) are listed here. 
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 The release workflow copies a version's section into its GitHub Release.
 
+## [Unreleased]
+
+### Added
+- `rekeyVault(provider, oldSession, newSession, vault)`: change the password of a synced vault. The target's file is
+  merged (old or new password) and replaced by one sealed with the new session.
+
 ## [1.0.0] - 2026-12-06
 
 First public release.

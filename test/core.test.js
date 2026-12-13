@@ -2,7 +2,7 @@ import { test, expect, afterAll } from "bun:test";
 import {
   base32Decode, totp, parseOtpauth, parseLines, quickCodes, formatResults, MESSAGES,
   createVault, unlockFile, seal, open, merge, emptyVault,
-  syncVault, joinRemote, Conflict, cloudflareProvider, createCloudflareVault, driveProvider, pairingCode, parsePairingCode,
+  syncVault, rekeyVault, joinRemote, Conflict, cloudflareProvider, createCloudflareVault, driveProvider, pairingCode, parsePairingCode,
 } from "../app/core/index.js";
 import { DICTIONARIES } from "../app/src/strings.js";
 import { createServer } from "../server.js";
@@ -120,6 +120,23 @@ test("syncVault: retries on Conflict and keeps both devices' tokens", async () =
   const result = await syncVault(provider, s, { tokens: { mine: { id: "mine", updatedAt: 1 } } });
   expect(Object.keys(result.tokens).sort()).toEqual(["mine", "other"]);
   expect(Object.keys((await open(s, store.file)).tokens).sort()).toEqual(["mine", "other"]);
+});
+
+test("rekeyVault: a password change re-seals the target with the new password, keeping its tokens", async () => {
+  const old = await createVault("old password!!", ITER);
+  const neu = await createVault("new password!!", ITER);
+  const other = await createVault("someone else's", ITER);
+  const store = { file: await seal(old, { tokens: { there: { id: "there", updatedAt: 1 } } }), rev: 1 };
+  const provider = { pull: async () => ({ ...store }), push: async (file, rev) => { if (rev !== store.rev) throw new Conflict(); Object.assign(store, { file, rev: rev + 1 }); } };
+  const v = await rekeyVault(provider, old, neu, { tokens: { here: { id: "here", updatedAt: 1 } } });
+  expect(Object.keys(v.tokens).sort()).toEqual(["here", "there"]);
+  expect(Object.keys((await unlockFile(store.file, "new password!!")).data.tokens).sort()).toEqual(["here", "there"]);
+  expect(unlockFile(store.file, "old password!!")).rejects.toMatchObject({ code: "DECRYPT_FAILED" });
+  await rekeyVault(provider, old, neu, v); // running it again (already new) is fine
+  store.file = await seal(other, { tokens: {} }); // a vault with a third password: refuse, leave it alone
+  const before = store.file;
+  await expect(rekeyVault(provider, old, neu, v)).rejects.toMatchObject({ code: "DECRYPT_FAILED" });
+  expect(store.file).toBe(before);
 });
 
 test("joinRemote: a device with its own vault joins another vault and both end with the union", async () => {

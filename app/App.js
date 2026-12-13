@@ -7,7 +7,7 @@ import { StatusBar } from "expo-status-bar";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Clipboard from "expo-clipboard";
-import { base32Decode, totp, remaining, parseLines, quickCodes, formatResults, createVault, unlockFile, open, seal, merge, syncVault, OtpError } from "./core/index.js";
+import { base32Decode, totp, remaining, parseLines, quickCodes, formatResults, createVault, unlockFile, open, seal, merge, syncVault, rekeyVault, OtpError } from "./core/index.js";
 import { t, errText, isRTL, lang, LANGS, setLang } from "./src/i18n";
 import { loadVault, unlockVault, eraseVault, appLockSupported, turnOnAppLock, turnOffAppLock, bioAvailable, bioNeedsBuild, bioEnabled, enableBio, disableBio, refreshBio, unlockWithBio, saveVault, accounts, withTokens, withoutToken, parseInput, exportBackup, readBackup, requirePassword, dropPassword, keepBackupSession, readSetting, writeSetting } from "./src/vault";
 import { providerFor, SYNC_KEY } from "./src/sync";
@@ -341,6 +341,22 @@ function Main() {
       if (e?.code !== "JOIN_CANCELLED") showToast(errText(e), true);
     }
   }
+  // Change the backup password, which is also the password that opens the app. The Drive copy is re-sealed first,
+  // so a failure there changes nothing; other devices then ask for the new password once, on their next sync.
+  const changePassword = action(async () => {
+    setSheet(null);
+    const c = cur.current;
+    if (!c.backup) return;
+    if (cfgRef.current?.type === "drive") await googleToken(false, true); // inside the tap: Google's popup is allowed
+    const probe = await seal(c.backup, { tokens: {} });
+    if (!(await askPassword("current", async (p) => (await unlockFile(probe, p), true)))) return;
+    const r = await askPassword("new", async (p) => ({ b: await createVault(p), p }));
+    if (!r) return;
+    const provider = providerFor(cfgRef.current, true);
+    if (provider) await update(await rekeyVault(provider, c.backup, r.b, cur.current.vault));
+    await setBackup(r.b, r.p);
+    showToast(t("pw.changed"));
+  });
   async function setBioOn(want) {
     try {
       if (want) await enableBio(cur.current.session, t("bio.prompt"));
@@ -436,7 +452,7 @@ function Main() {
       {sheet === "settings" && (
         <SettingsSheet onClose={() => setSheet(null)} cfg={cfg} lastSync={lastSync} locked={lockModeOf(state)}
           onDrive={driveFlow} onSyncNow={syncNow} onBackupOff={backupOff} onLang={() => setSheet("lang")}
-          onLock={setLock} onLockNow={lock} onExport={onExport} onImport={onImport} bio={bio} onBio={setBioOn} />
+          onLock={setLock} onLockNow={lock} onExport={onExport} onImport={onImport} bio={bio} onBio={setBioOn} hasBackup={!!state?.backup} onChangePw={changePassword} />
       )}
       {sheet === "lang" && <LangSheet onClose={() => setSheet(null)} onPick={chooseLang} />}
       <PasswordSheet req={pw} onDone={(v) => {
@@ -710,7 +726,7 @@ function ScanSheet({ visible, onClose, onToken, onKey }) {
   );
 }
 
-function SettingsSheet({ onClose, cfg, lastSync, locked, onDrive, onSyncNow, onBackupOff, onLang, onLock, onLockNow, onExport, onImport, bio, onBio }) {
+function SettingsSheet({ onClose, cfg, lastSync, locked, onDrive, onSyncNow, onBackupOff, onLang, onLock, onLockNow, onExport, onImport, bio, onBio, hasBackup, onChangePw }) {
   const state = cfg
     ? t("backup.drive") + (lastSync ? " · " + new Date(lastSync).toLocaleTimeString(lang) : "")
     : t("backup.off");
@@ -740,6 +756,7 @@ function SettingsSheet({ onClose, cfg, lastSync, locked, onDrive, onSyncNow, onB
         )}
         {locked && bioNeedsBuild && <Text style={s.muted}>{t("bio.needsBuild")}</Text>}
         {locked && <Button title={t("menu.lock")} onPress={onLockNow} />}
+        {hasBackup && <Button title={t("pw.change")} onPress={onChangePw} />}
 
         <Text style={[s.section, { marginTop: 12 }]}>{t("file.title")}</Text>
         <Button title={t("menu.export")} onPress={onExport} />
@@ -814,7 +831,7 @@ function PasswordSheet({ req, onDone }) {
   }, [req]);
   if (!req) return null;
   const title = req.kind === "new" ? t("pw.newTitle") : t("pw.existingTitle");
-  const text = t({ new: "pw.newText", existing: "pw.existingText", file: "pw.fileText", lock: "applock.text" }[req.kind]);
+  const text = t({ new: "pw.newText", existing: "pw.existingText", file: "pw.fileText", lock: "applock.text", current: "pw.currentText" }[req.kind]);
   async function ok() {
     if (busy) return;
     if (req.kind === "new" && value.length < 10) return setErr(t("err.PASSWORD_TOO_SHORT"));

@@ -105,6 +105,8 @@ export class Conflict extends Error {}
 
 /** Pull → merge → push, retrying on `Conflict`. Throws `SYNC_CONFLICT` after 3 attempts, `DECRYPT_FAILED` if the target holds another vault. */
 export function syncVault(provider: SyncProvider, session: Session, vault: Vault): Promise<Vault>;
+/** Password change: merge the target's file (old or new password) and replace it with one sealed by `newSession`. */
+export function rekeyVault(provider: SyncProvider, oldSession: Session, newSession: Session, vault: Vault): Promise<Vault>;
 /** If the target holds a different vault, ask for its password and merge this device's tokens into it. */
 export function joinRemote(
   provider: SyncProvider,
