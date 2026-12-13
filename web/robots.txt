@@ -1,4 +1,0 @@
-User-agent: *
-Allow: /
-
-Sitemap: https://vault2fa.io.vn/sitemap.xml

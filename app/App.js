@@ -889,7 +889,8 @@ const s = StyleSheet.create({
   langRow: { paddingVertical: 12, paddingHorizontal: 4, borderBottomWidth: 1, borderBottomColor: C.line },
   bigLogo: { width: 76, height: 76, alignSelf: "center", marginBottom: 8 },
   addBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
-  toast: { position: "absolute", left: 16, right: 16, bottom: 110, backgroundColor: "#14532d", padding: 14, borderRadius: 12 },
+  // a pill as wide as its text, centered (like the old web's), not a full-width bar
+  toast: { position: "absolute", alignSelf: "center", bottom: 40, maxWidth: 560, marginHorizontal: 16, backgroundColor: "#14532d", paddingVertical: 10, paddingHorizontal: 18, borderRadius: 999 },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 16, justifyContent: "center" },
   grow: { flexGrow: 1, flexBasis: 140 }, // only inside a row of actions
   btn: { justifyContent: "center", paddingVertical: 14, paddingHorizontal: 16, borderRadius: 12, alignItems: "center" },
