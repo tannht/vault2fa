@@ -19,6 +19,8 @@ const MONO = Platform.select({ ios: "Menlo", android: "monospace", default: "mon
 const group = (code) => (code.length === 6 ? code.slice(0, 3) + " " + code.slice(3) : code);
 const LOGO = require("./assets/splash-icon.png"); // the rounded app icon, transparent corners
 const WEB = Platform.OS === "web";
+// offline app shell on the website (dist/sw.js, written by scripts/build.mjs); absent in `expo start`, where this just fails
+if (WEB && !__DEV__ && "serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 const AUTO_LOCK_MS = 5 * 60_000; // "Require password": lock after 5 minutes away, as on the web
 const lockModeOf = (st) => !!st?.session && st.session.kdf.alg !== "DEVICE";
 const ask = (msg) =>
@@ -223,7 +225,7 @@ function Main() {
       setChip({ state: "syncing", msg: t("status.syncing") });
       try {
         const synced = await syncVault(provider, started.backup, started.vault);
-        if (cur.current?.backup !== started.backup) return false; // locked or switched meanwhile: drop it
+        if (cur.current?.backup !== started.backup) return setChip({ state: "", msg: "" }), false; // locked or switched meanwhile: drop it (and stop the spinner)
         await update(merge(cur.current.vault, synced));
         const at = Date.now();
         setLastSync(at);

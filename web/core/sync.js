@@ -87,9 +87,11 @@ const DRIVE = "https://www.googleapis.com";
 const FILE_NAME = "vault2fa.json";
 
 export function driveProvider(getToken, fetchFn = fetch) {
+  // a stalled request must fail, not hang: syncs run one at a time, so one hang would block every later sync
+  const send = async (path, opts, token) => fetchFn(DRIVE + path, { ...opts, signal: AbortSignal.timeout?.(30000), headers: { ...opts.headers, authorization: `Bearer ${token}` } });
   const call = async (path, opts = {}) => {
-    let res = await fetchFn(DRIVE + path, { ...opts, headers: { ...opts.headers, authorization: `Bearer ${await getToken()}` } });
-    if (res.status === 401) res = await fetchFn(DRIVE + path, { ...opts, headers: { ...opts.headers, authorization: `Bearer ${await getToken(true)}` } });
+    let res = await send(path, opts, await getToken());
+    if (res.status === 401) res = await send(path, opts, await getToken(true));
     return check(res);
   };
   const find = async () => {
