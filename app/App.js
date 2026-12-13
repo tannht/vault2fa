@@ -239,7 +239,9 @@ function Main() {
         await update(merge(cur.current.vault, synced));
         const at = Date.now();
         setLastSync(at);
-        setChip({ state: "ok", msg: t("status.synced", { time: new Date(at).toLocaleTimeString(lang) }) });
+        const msg = t("status.synced", { time: new Date(at).toLocaleTimeString(lang) });
+        setChip({ state: "ok", msg });
+        if (interactive) showToast(msg); // syncs started by a tap say they finished; background ones stay quiet
         return true;
       } catch (e) {
         // background syncs can't open Google's popup: a quiet "tap to sync" state instead of an error
