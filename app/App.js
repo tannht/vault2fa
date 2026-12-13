@@ -7,9 +7,9 @@ import { StatusBar } from "expo-status-bar";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Clipboard from "expo-clipboard";
-import { base32Decode, totp, remaining, parseLines, quickCodes, formatResults, createVault, unlockFile, open, merge, syncVault, OtpError } from "./core/index.js";
+import { base32Decode, totp, remaining, parseLines, quickCodes, formatResults, createVault, unlockFile, open, seal, merge, syncVault, OtpError } from "./core/index.js";
 import { t, errText, isRTL, lang, LANGS, setLang } from "./src/i18n";
-import { loadVault, unlockVault, eraseVault, bioAvailable, bioNeedsBuild, bioEnabled, enableBio, disableBio, refreshBio, unlockWithBio, saveVault, accounts, withTokens, withoutToken, parseInput, exportBackup, readBackup, requirePassword, dropPassword, keepBackupSession, readSetting, writeSetting } from "./src/vault";
+import { loadVault, unlockVault, eraseVault, appLockSupported, turnOnAppLock, turnOffAppLock, bioAvailable, bioNeedsBuild, bioEnabled, enableBio, disableBio, refreshBio, unlockWithBio, saveVault, accounts, withTokens, withoutToken, parseInput, exportBackup, readBackup, requirePassword, dropPassword, keepBackupSession, readSetting, writeSetting } from "./src/vault";
 import { providerFor, SYNC_KEY } from "./src/sync";
 import { driveAvailable, googleToken, forgetGoogle } from "./src/google";
 
@@ -22,7 +22,8 @@ const WEB = Platform.OS === "web";
 // offline app shell on the website (dist/sw.js, written by scripts/build.mjs); absent in `expo start`, where this just fails
 if (WEB && !__DEV__ && "serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 const AUTO_LOCK_MS = 5 * 60_000; // "Require password": lock after 5 minutes away, as on the web
-const lockModeOf = (st) => !!st?.session && st.session.kdf.alg !== "DEVICE";
+// "Require password" is on: the phones' keychain lock, or a vault sealed with the password (web)
+const lockModeOf = (st) => !!st?.appLock || (!!st?.session && st.session.kdf.alg !== "DEVICE");
 const ask = (msg) =>
   Platform.OS === "web"
     ? Promise.resolve(window.confirm(msg))
@@ -197,9 +198,14 @@ function Main() {
   const askPassword = (kind, check) => new Promise((resolve) => setPw({ kind, check, resolve }));
 
   // ---------- backup password ----------
-  async function setBackup(b) {
+  // pw: the new backup password, when known; with the keychain lock it becomes the password that opens the app
+  async function setBackup(b, pw) {
     const c = cur.current;
-    if (lockModeOf(c)) {
+    if (c.appLock) {
+      setState({ ...c, backup: b });
+      await keepBackupSession(b);
+      if (pw) await turnOnAppLock(pw);
+    } else if (lockModeOf(c)) {
       // one password for everything when the app is locked: re-seal this device's copy with it
       await saveVault(b, c.vault);
       setState({ ...c, session: b, backup: b });
@@ -212,9 +218,10 @@ function Main() {
   // asked only when first needed (backup, export, app lock)
   async function ensureBackup() {
     if (cur.current.backup) return cur.current.backup;
-    const b = await askPassword("new", (p) => createVault(p));
-    if (!b) throw new OtpError("JOIN_CANCELLED");
-    await setBackup(b);
+    const r = await askPassword("new", async (p) => ({ b: await createVault(p), p }));
+    if (!r) throw new OtpError("JOIN_CANCELLED");
+    const b = r.b;
+    await setBackup(b, r.p);
     return b;
   }
 
@@ -252,10 +259,10 @@ function Main() {
     const b = cur.current.backup;
     const same = remote.file && b && (await open(b, remote.file).then(() => true, () => false));
     if (remote.file && !same) {
-      const theirs = await askPassword("existing", (p) => unlockFile(remote.file, p));
+      const theirs = await askPassword("existing", async (p) => ({ ...(await unlockFile(remote.file, p)), p }));
       if (!theirs) throw new OtpError("JOIN_CANCELLED");
       await update(merge(theirs.data, cur.current.vault));
-      await setBackup(theirs.session);
+      await setBackup(theirs.session, theirs.p);
     } else await ensureBackup();
     // remember the target only once a first sync worked
     if (await sync(target, true)) {
@@ -296,7 +303,29 @@ function Main() {
   async function setLock(want) {
     try {
       const c = cur.current;
-      if (want) {
+      if (want && appLockSupported) {
+        // phones: the keychain lock, opened by the backup password (asked once here, so it is known to be right)
+        let pw;
+        if (!c.backup) {
+          const r = await askPassword("new", async (p) => ({ b: await createVault(p), p }));
+          if (!r) throw new OtpError("JOIN_CANCELLED");
+          await setBackup(r.b);
+          pw = r.p;
+        } else {
+          const probe = await seal(c.backup, { tokens: {} });
+          pw = await askPassword("lock", async (p) => (await unlockFile(probe, p), p));
+          if (!pw) throw new OtpError("JOIN_CANCELLED");
+        }
+        await turnOnAppLock(pw);
+        setState({ ...cur.current, appLock: true });
+        showToast(t("status.lockOn"));
+      } else if (!want && c.appLock) {
+        await turnOffAppLock();
+        setState({ ...cur.current, appLock: false });
+        await disableBio();
+        setBio(false);
+        showToast(t("status.lockOff"));
+      } else if (want) {
         const b = await ensureBackup();
         await requirePassword(b, cur.current.vault);
         setState({ ...cur.current, session: b });
@@ -345,10 +374,10 @@ function Main() {
       const b = cur.current.backup;
       let imported = b && (await open(b, text).catch(() => null));
       if (!imported) {
-        const r = await askPassword("file", (p) => unlockFile(text, p));
+        const r = await askPassword("file", async (p) => ({ ...(await unlockFile(text, p)), p }));
         if (!r) return;
         imported = r.data;
-        if (!cur.current.backup) await setBackup(r.session); // a new device keeps using its backup's password
+        if (!cur.current.backup) await setBackup(r.session, r.p); // a new device keeps using its backup's password
       }
       await update(merge(cur.current.vault, imported));
       sync();
@@ -444,7 +473,7 @@ function Unlock({ onOpen }) {
       if (bioFailed.current) await refreshBio(r.session, t("bio.prompt"));
       onOpen(r);
     } catch (e) {
-      setErr(errText(e));
+      setErr(e?.code === "TOO_MANY" ? t("applock.wait", { s: e.wait }) : errText(e));
       setBusy(false);
     }
   }
@@ -785,7 +814,7 @@ function PasswordSheet({ req, onDone }) {
   }, [req]);
   if (!req) return null;
   const title = req.kind === "new" ? t("pw.newTitle") : t("pw.existingTitle");
-  const text = t({ new: "pw.newText", existing: "pw.existingText", file: "pw.fileText" }[req.kind]);
+  const text = t({ new: "pw.newText", existing: "pw.existingText", file: "pw.fileText", lock: "applock.text" }[req.kind]);
   async function ok() {
     if (busy) return;
     if (req.kind === "new" && value.length < 10) return setErr(t("err.PASSWORD_TOO_SHORT"));

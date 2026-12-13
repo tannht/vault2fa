@@ -26,6 +26,8 @@ const APP = {
     "bio.prompt": "Unlock Vault2FA",
     "bio.on": "Face ID or fingerprint now unlocks the app",
     "bio.needsBuild": "Face ID unlock works in the installed app, not in Expo Go.",
+    "applock.text": "Enter your backup password once more: it is also the password that opens the app.",
+    "applock.wait": "Too many wrong passwords. Try again in {s} s.",
   },
   vi: {
     "app.scanHint": "Hướng camera vào mã QR",
@@ -47,6 +49,8 @@ const APP = {
     "bio.prompt": "Mở khoá Vault2FA",
     "bio.on": "Đã bật mở khoá bằng Face ID hoặc vân tay",
     "bio.needsBuild": "Mở khoá bằng Face ID chỉ có trên bản app cài đặt, không có trong Expo Go.",
+    "applock.text": "Nhập lại mật khẩu sao lưu một lần: đây cũng là mật khẩu để mở app.",
+    "applock.wait": "Nhập sai quá nhiều lần. Thử lại sau {s} giây.",
   },
 };
 

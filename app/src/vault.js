@@ -1,7 +1,8 @@
 // The app's data layer, same model as the web app: accounts sealed with a random device key,
 // backups (files) sealed with a password. All crypto comes from core/.
-import { emptyVault, seal, open, merge, createVault, unlockFile, parseOtpauth, validateToken } from "../core/index.js";
+import { emptyVault, seal, open, merge, createVault, unlockFile, parseOtpauth, validateToken, OtpError } from "../core/index.js";
 import * as store from "./storage";
+import * as applock from "./applock";
 
 const DEVICE_KDF = { alg: "DEVICE" };
 
@@ -18,16 +19,12 @@ const kdfOf = (file) => {
 //  { session, vault, reset, unsaved }   – reset: a vault existed but this device's key can't open it (kept aside, never overwritten)
 //                                         unsaved: the device key couldn't be stored (private browsing)
 export async function loadVault() {
+  if (await applock.isOn().catch(() => true)) return { locked: true }; // phones: the keychain lock (applock.js)
   const file = await store.readVault();
   const kdf = file && kdfOf(file);
   if (kdf && kdf.alg !== "DEVICE") return { locked: true };
-  const key = await store.loadDeviceKey();
-  if (file && key) {
-    const session = { key, kdf: DEVICE_KDF };
-    try {
-      return { session, vault: await open(session, file), reset: false, backup: await store.loadBackup() };
-    } catch {}
-  }
+  const opened = file && (await openDevice(file));
+  if (opened) return { ...opened, reset: false };
   if (file) await store.keepUnreadable(file);
   const made = await store.createDeviceKey();
   const session = { key: made.key, kdf: DEVICE_KDF };
@@ -36,11 +33,37 @@ export async function loadVault() {
   return { session, vault, reset: !!file, unsaved: !made.saved, backup: null };
 }
 
-// "Require password": the accounts on this device are sealed with the backup password
-export async function unlockVault(password) {
-  const { session, data } = await unlockFile(await store.readVault(), password);
-  return { session, vault: data, backup: session };
+// the copy on this device, sealed with its keychain key; null if that key can't open it
+async function openDevice(file) {
+  const key = await store.loadDeviceKey();
+  if (!key) return null;
+  const session = { key, kdf: DEVICE_KDF };
+  try {
+    return { session, vault: await open(session, file), backup: await store.loadBackup() };
+  } catch {
+    return null;
+  }
 }
+
+// "Require password". appLock: true marks the phones' keychain lock (applock.js).
+export async function unlockVault(password) {
+  if (await applock.isOn()) {
+    if (!(await applock.check(password))) throw new OtpError("DECRYPT_FAILED");
+    const opened = await openDevice(await store.readVault());
+    if (!opened) throw new Error("This phone's key can't open its accounts. Use 'Forgot password?' and restore from your backup.");
+    return { ...opened, appLock: true };
+  }
+  // the vault sealed with the password: the web, and phones locked before the keychain lock existed
+  const { session, data } = await unlockFile(await store.readVault(), password);
+  if (!applock.supported) return { session, vault: data, backup: session };
+  // phones: move to the keychain lock now, so this is the last slow unlock
+  const local = await dropPassword(session, data);
+  await applock.setPassword(password);
+  return { session: local, vault: data, backup: session, appLock: true };
+}
+export const appLockSupported = applock.supported;
+export const turnOnAppLock = (password) => applock.setPassword(password);
+export const turnOffAppLock = () => applock.turnOff();
 
 // Face ID / fingerprint for "Require password": the same password-derived key, kept behind biometrics.
 const BIO_SETTING = "vault2fa:bio";
@@ -64,9 +87,12 @@ export async function unlockWithBio(prompt) {
   const key = await store.loadBioKey(prompt).catch(() => null);
   const file = await store.readVault();
   if (!key || !file) return null;
-  const session = { key, kdf: kdfOf(file) };
+  const kdf = kdfOf(file);
+  const session = { key, kdf };
   try {
-    return { session, vault: await open(session, file), backup: session };
+    const vault = await open(session, file);
+    // keychain lock: the stored key is this phone's own; otherwise it is the password key
+    return kdf?.alg === "DEVICE" ? { session, vault, backup: await store.loadBackup(), appLock: true } : { session, vault, backup: session };
   } catch {
     return null; // sealed with another password since: the stored key is stale
   }
@@ -81,6 +107,7 @@ export async function eraseVault() {
   await store.saveBackup(null);
   await store.setItem("vault2fa:sync", null);
   await store.deleteDeviceKey().catch(() => {});
+  await applock.turnOff();
   await disableBio();
   return loadVault();
 }
