@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Alert, FlatList, I18nManager, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
+import Svg, { Circle, Path } from "react-native-svg";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Clipboard from "expo-clipboard";
 import { base32Decode, totp, remaining, parseLines, quickCodes, formatResults } from "../web/core/index.js";
@@ -112,8 +113,8 @@ function Main() {
       <View style={s.topbar}>
         <Text style={s.brand}>Vault2FA</Text>
         <View style={s.row}>
-          {screen === "home" && <IconButton label="⚡" a11y={t("app.quick")} onPress={() => setScreen("quick")} />}
-          <IconButton label="⚙" a11y={t("settings.title")} onPress={() => setSheet("settings")} />
+          {screen === "home" && <IconButton icon="zap" a11y={t("app.quick")} onPress={() => setScreen("quick")} />}
+          <IconButton icon="settings" a11y={t("settings.title")} onPress={() => setSheet("settings")} />
         </View>
       </View>
 
@@ -174,7 +175,7 @@ function Home({ list, now, toast, onAdd, onQuick, onDelete }) {
         <Button primary title={t("add.scan")} onPress={() => onAdd("scan")} />
         <Button title={t("empty.key")} onPress={() => onAdd("add")} />
         <Pressable style={s.quickCard} onPress={onQuick} accessibilityRole="button">
-          <Text style={s.quickIcon}>⚡</Text>
+          <View style={s.quickIcon}><Icon name="zap" color={C.accent} /></View>
           <View style={{ flex: 1 }}>
             <Text style={[s.text, { color: C.accent, fontWeight: "700" }]}>{t("quick.cardTitle")}</Text>
             <Text style={s.muted}>{t("quick.cardText")}</Text>
@@ -190,7 +191,7 @@ function Home({ list, now, toast, onAdd, onQuick, onDelete }) {
             onPress={() => codes[x.id] && copy(codes[x.id], toast, t("status.copied"))} onLongPress={() => onDelete(x)} />
         )} />
       <Pressable style={s.fab} onPress={() => onAdd("add")} accessibilityRole="button" accessibilityLabel={t("add.heading")}>
-        <Text style={s.fabText}>＋</Text>
+        <Icon name="plus" size={30} color="#052e16" width={2.5} />
       </Pressable>
     </View>
   );
@@ -227,7 +228,10 @@ function Quick({ now, onBack, onSave, toast }) {
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
-        <Pressable onPress={onBack} accessibilityRole="button"><Text style={s.link}>‹ {t("quick.back")}</Text></Pressable>
+        <Pressable onPress={onBack} accessibilityRole="button" style={s.backLink}>
+          <Icon name="back" size={18} color={C.accent} width={2.5} />
+          <Text style={s.link}>{t("quick.back")}</Text>
+        </Pressable>
         <Text style={s.h1}>{t("quick.title")}</Text>
         <Text style={s.label}>{t("quick.keys")}</Text>
         <TextInput style={[s.input, s.textarea]} multiline value={text} onChangeText={setText} placeholder={t("quick.placeholder")} placeholderTextColor="#64748b"
@@ -411,11 +415,31 @@ function Button({ title, onPress, primary, disabled, grow }) {
     </Pressable>
   );
 }
-function IconButton({ label, a11y, onPress }) {
+function IconButton({ icon, a11y, onPress }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={a11y} hitSlop={8} style={{ padding: 8 }}>
-      <Text style={{ fontSize: 22, color: C.muted }}>{label}</Text>
+      <Icon name={icon} color={C.muted} />
     </Pressable>
+  );
+}
+// same line icons as the web app (Feather style, 24x24, stroked)
+const ICONS = {
+  zap: <Path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z" />,
+  plus: <Path d="M12 5v14M5 12h14" />,
+  back: <Path d="M15 18l-6-6 6-6" />,
+  settings: (
+    <>
+      <Circle cx="12" cy="12" r="3" />
+      <Path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+    </>
+  ),
+};
+function Icon({ name, size = 22, color = C.fg, width = 2 }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round"
+      style={name === "back" && isRTL ? { transform: [{ scaleX: -1 }] } : undefined}>
+      {ICONS[name]}
+    </Svg>
   );
 }
 const Centered = ({ children }) => <View style={[s.root, { alignItems: "center", justifyContent: "center", padding: 24 }]}>{children}</View>;
@@ -433,11 +457,12 @@ const s = StyleSheet.create({
   label: { color: C.muted, fontSize: 14, marginTop: 14, marginBottom: 6 },
   section: { color: C.muted, fontSize: 13, fontWeight: "700", letterSpacing: 1, textTransform: "uppercase", marginTop: 8 },
   link: { color: C.accent, fontSize: 16, fontWeight: "600", paddingVertical: 6 },
+  backLink: { flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start" },
   input: { backgroundColor: C.bg, color: C.fg, borderColor: C.line, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 12, fontSize: 16 },
   textarea: { minHeight: 130, fontFamily: MONO, backgroundColor: C.card },
   empty: { padding: 24, paddingTop: 48, gap: 12, maxWidth: 560, width: "100%", alignSelf: "center" },
   quickCard: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 12, padding: 14, borderRadius: 14, borderWidth: 1, borderStyle: "dashed", borderColor: "#22c55e88", backgroundColor: "#22c55e1a" },
-  quickIcon: { fontSize: 20, width: 40, height: 40, lineHeight: 40, textAlign: "center", borderRadius: 10, backgroundColor: "#22c55e38", overflow: "hidden" },
+  quickIcon: { width: 40, height: 40, alignItems: "center", justifyContent: "center", borderRadius: 10, backgroundColor: "#22c55e38" },
   card: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: C.card, borderRadius: 14, padding: 14, marginBottom: 10 },
   avatar: { width: 42, height: 42, borderRadius: 21, backgroundColor: "#14532d", alignItems: "center", justifyContent: "center" },
   avatarText: { color: C.fg, fontWeight: "800", fontSize: 17 },
@@ -446,7 +471,6 @@ const s = StyleSheet.create({
   bar: { height: 3, borderRadius: 2, backgroundColor: C.line, marginTop: 8, overflow: "hidden" },
   barFill: { height: 3 },
   fab: { position: "absolute", right: 20, bottom: 32, width: 62, height: 62, borderRadius: 31, backgroundColor: C.accent, alignItems: "center", justifyContent: "center", elevation: 6, shadowColor: "#000", shadowOpacity: 0.3, shadowRadius: 8, shadowOffset: { width: 0, height: 4 } },
-  fabText: { color: "#052e16", fontSize: 32, fontWeight: "700", marginTop: -2 },
   toast: { position: "absolute", left: 16, right: 16, bottom: 110, backgroundColor: "#14532d", padding: 14, borderRadius: 12 },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 16, justifyContent: "center" },
   grow: { flexGrow: 1, flexBasis: 140 }, // only inside a row of actions
