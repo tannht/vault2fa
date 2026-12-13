@@ -21,6 +21,7 @@ get a code. Optionally keep an **end-to-end encrypted vault** synced through Goo
 web/core/     the library (the only part published to npm, as "vault2fa"): otp, quick, vault, sync, errors + index.d.ts
 web/          reference PWA (one screen of accounts + code without saving; English default, also zh, es, hi, ar, fr, bn, pt, ru, id, vi), deployable as static files
 worker/       sync API: Cloudflare Worker + D1 (also runs under Bun via server.js); not in the npm package
+app/          phone app (Expo / React Native, runs in Expo Go): accounts, QR scan, code without saving, backup files
 test/         bun test: RFC 6238 vectors, crypto, merge, sync, Drive (fake API), server
 ```
 
@@ -54,6 +55,17 @@ HTTPS is required outside `localhost`, because WebCrypto, service workers and th
 2. OAuth consent screen: add the scope `https://www.googleapis.com/auth/drive.appdata`. The app can only see its own hidden folder.
 3. Credentials → OAuth client ID → **Web application** → *Authorized JavaScript origins* = your site's origin.
 4. Put the client ID in `web/config.js`.
+
+## Phone app (preview)
+`app/` is an Expo app that reuses `web/core` and the web app's translations. It runs in **Expo Go**, so nothing has to be built:
+```bash
+cd app && npm install
+npx expo start          # scan the QR code with Expo Go (Android) or the Camera app (iOS)
+npx expo start --web    # or try it in a browser
+bun test src/           # the pure-JS WebCrypto it uses on Hermes is checked against the real one
+```
+Accounts are sealed with a random key kept in the iOS Keychain / Android Keystore (expo-secure-store). Backup files use the same format as the web app, so a file exported from one opens in the other.
+Not yet: Google Drive / server sync and "Require password to open". Expo Go has no native crypto, so creating or opening a backup file can take tens of seconds on a phone.
 
 ## Security model (short)
 - Backups (Google Drive, sync server, backup files) are `{ v:2, kdf:{PBKDF2-SHA256, 600000, random salt}, iv, ct }`, encrypted with the backup password. The header is authenticated as AES-GCM AAD, and KDF settings below 100k are refused.

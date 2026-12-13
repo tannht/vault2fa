@@ -16,6 +16,18 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun test
 
+  app:
+    # the phone app's pure-JS WebCrypto must stay byte-identical to the real one
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v5
+      - uses: oven-sh/setup-bun@v2
+      - run: npm ci
+      - run: bun test src/
+
   package:
     # the published tarball must import cleanly on every supported Node and contain only web/core
     runs-on: ubuntu-latest

@@ -1,0 +1,3 @@
+[test]
+# only the repo tests; app/ has its own (cd app && bun test src/)
+root = "test"
