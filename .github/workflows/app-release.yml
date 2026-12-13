@@ -107,12 +107,19 @@ jobs:
         run: |
           npm ci
           npx expo prebuild -p ios
-          set -o pipefail
           xcodebuild -workspace ios/Vault2FA.xcworkspace -scheme Vault2FA -configuration Release \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO | tail -n 40
+            CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/xcodebuild.log" 2>&1 || {
+            grep -nE "error:|Error:|fatal|failed with|exit code" "$RUNNER_TEMP/xcodebuild.log" | head -80
+            echo "----- last lines -----"; tail -n 60 "$RUNNER_TEMP/xcodebuild.log"; exit 1
+          }
           cd build/Build/Products/Release-iphonesimulator
           ditto -c -k --keepParent Vault2FA.app "$GITHUB_WORKSPACE/vault2fa-v${{ needs.version.outputs.version }}-ios-simulator.zip"
+      - uses: actions/upload-artifact@v5
+        if: failure()
+        with:
+          name: ios-build-log
+          path: ${{ runner.temp }}/xcodebuild.log
       - uses: actions/upload-artifact@v5
         with:
           name: ios
