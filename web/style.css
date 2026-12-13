@@ -94,3 +94,4 @@ footer a { color:var(--muted); }
 .pw-field { display:flex; gap:4px; align-items:center; } .pw-field input { flex:1; }
 footer select { display:inline-block; width:auto; margin:0 auto 12px; padding:6px 32px 6px 12px; font-size:.85rem; }
 #unlock { margin-top:24px; }
+#quick .row { justify-content:center; }
