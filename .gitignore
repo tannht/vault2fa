@@ -13,3 +13,4 @@ dist/
 .claude/
 *.tgz
 !.env.example
+*client_secret*
