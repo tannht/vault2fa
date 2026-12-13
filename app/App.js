@@ -296,6 +296,7 @@ function Main() {
   async function backupOff() {
     if (!(await ask(t("confirm.backupOff")))) return;
     await writeSetting(SYNC_KEY, null);
+    forgetGoogle();
     setCfg(null);
     setChip({ state: "", msg: "" });
     showToast(t("status.backupOff"));
@@ -511,7 +512,7 @@ function Unlock({ onOpen }) {
         ) : (
           <View style={[s.card, { flexDirection: "column", alignItems: "stretch" }]}>
             <Text style={s.muted}>{t("forgot.text")}</Text>
-            <Pressable onPress={reportUnlockErrors(async () => (forgot === 2 ? onOpen(await eraseVault()) : setForgot(2)))} accessibilityRole="button"
+            <Pressable onPress={reportUnlockErrors(async () => (forgot === 2 ? (forgetGoogle(), onOpen(await eraseVault())) : setForgot(2)))} accessibilityRole="button"
               style={({ pressed }) => [s.btn, s.btnSecondary, { borderColor: C.danger }, pressed && { opacity: 0.6 }]}>
               <Text style={[s.btnText, { color: C.danger }]}>{t(forgot === 2 ? "forgot.confirm" : "forgot.erase")}</Text>
             </Pressable>
