@@ -36,6 +36,7 @@ test("RFC 6238 vectors (SHA1/256/512)", async () => {
 
 test("base32 + otpauth parsing", () => {
   expect(new TextDecoder().decode(base32Decode("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"))).toBe("12345678901234567890");
+  expect(() => base32Decode("G")).toThrow(expect.objectContaining({ code: "INVALID_SECRET" })); // half-typed: 0 bytes
   const t = parseOtpauth("otpauth://totp/ACME%20Co:john@example.com?secret=JBSWY3DPEHPK3PXP&issuer=ACME%20Co&digits=8&period=60&algorithm=sha256");
   expect(t).toEqual({ issuer: "ACME Co", account: "john@example.com", secret: "JBSWY3DPEHPK3PXP", algorithm: "SHA256", digits: 8, period: 60 });
   expect(() => parseOtpauth("otpauth://totp/x?secret=not-base32!")).toThrow(expect.objectContaining({ code: "INVALID_SECRET" }));

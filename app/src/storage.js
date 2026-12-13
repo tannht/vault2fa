@@ -17,6 +17,7 @@ export async function loadDeviceKey() {
   const raw = await SecureStore.getItemAsync(KEY, KEY_OPTS);
   return raw ? importKey(raw) : null;
 }
+export const deleteDeviceKey = () => SecureStore.deleteItemAsync(KEY, KEY_OPTS);
 export async function createDeviceKey() {
   const raw = b64(crypto.getRandomValues(new Uint8Array(32)));
   await SecureStore.setItemAsync(KEY, raw, KEY_OPTS);

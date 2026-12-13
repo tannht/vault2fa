@@ -1,21 +1,30 @@
 // Vault2FA for phones: the same model as the web app (web/app.js), as one small React Native app.
 // Screens: account list (home), "code without saving" (quick), plus sheets for add, scan, settings and passwords.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, BackHandler, FlatList, I18nManager, Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, AppState, BackHandler, FlatList, I18nManager, Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Clipboard from "expo-clipboard";
-import { base32Decode, totp, remaining, parseLines, quickCodes, formatResults } from "../web/core/index.js";
-import { t, errText, isRTL } from "./src/i18n";
-import { loadVault, unlockVault, saveVault, accounts, withTokens, withoutToken, parseInput, exportBackup, readBackup, importBackup } from "./src/vault";
+import { base32Decode, totp, remaining, parseLines, quickCodes, formatResults, createVault, unlockFile, open, merge, syncVault, createCloudflareVault, pairingCode, OtpError } from "../web/core/index.js";
+import { t, errText, isRTL, lang } from "./src/i18n";
+import { loadVault, unlockVault, saveVault, accounts, withTokens, withoutToken, parseInput, exportBackup, readBackup, requirePassword, dropPassword, keepBackupSession, readSetting, writeSetting } from "./src/vault";
+import { providerFor, trustedPairing, SYNC_KEY } from "./src/sync";
+import { driveAvailable, googleToken, forgetGoogle } from "./src/google";
+import config from "./src/config";
 
 I18nManager.allowRTL(isRTL);
 const C = { bg: "#0f172a", card: "#1e293b", fg: "#f1f5f9", muted: "#94a3b8", accent: "#22c55e", danger: "#f87171", line: "#334155" };
 const MONO = Platform.select({ ios: "Menlo", android: "monospace", default: "monospace" });
 const group = (code) => (code.length === 6 ? code.slice(0, 3) + " " + code.slice(3) : code);
 const LOGO = require("./assets/splash-icon.png"); // the rounded app icon, transparent corners
+const AUTO_LOCK_MS = 5 * 60_000; // "Require password": lock after 5 minutes away, as on the web
+const lockModeOf = (st) => !!st?.session && st.session.kdf.alg !== "DEVICE";
+const ask = (msg) =>
+  Platform.OS === "web"
+    ? Promise.resolve(window.confirm(msg))
+    : new Promise((res) => Alert.alert("Vault2FA", msg, [{ text: t("add.cancel"), style: "cancel", onPress: () => res(false) }, { text: t("pw.ok"), onPress: () => res(true) }]));
 const labelOf = (tk, label) => tk.issuer || label || tk.account || "••••" + tk.secret.slice(-3);
 
 // Insets applied as plain padding in JS. SafeAreaView pads natively on iOS, and under it the + button was
@@ -71,49 +80,83 @@ export default function App() {
 }
 
 function Main() {
-  const [state, setState] = useState(null); // { session, vault, backup } | { locked: true }
+  const [state, setStateRaw] = useState(null); // { session, vault, backup } | { locked: true }
   const [fatal, setFatal] = useState(null);
   const [screen, setScreen] = useState("home");
   const [sheet, setSheetState] = useState(null); // "add" | "scan" | "settings"
-  const [pw, setPw] = useState(null); // { kind, check, resolve }
+  const [pw, setPw] = useState(null); // { kind, check, resolve, title?, initial? }
   const [toast, setToastState] = useState(null);
+  const [cfg, setCfgRaw] = useState(null); // backup target, as in SYNC_KEY
+  const [chip, setChip] = useState({ state: "", msg: "" });
+  const [lastSync, setLastSync] = useState(0);
   const toastTimer = useRef();
+  // async flows (sync, connect, lock) read the latest values here, never a stale render's
+  const cur = useRef(null);
+  const cfgRef = useRef(null);
+  const syncQueue = useRef(Promise.resolve());
   const now = useNow();
 
+  const setState = (next) => {
+    cur.current = next;
+    setStateRaw(next);
+  };
+  const setCfg = (c) => {
+    cfgRef.current = c;
+    setCfgRaw(c);
+  };
   const showToast = useCallback((msg, error = false) => {
     setToastState({ msg, error });
     clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => setToastState(null), 2500);
   }, []);
 
+  // after loading or unlocking: show the accounts, then sync quietly in the background
+  async function enter(r) {
+    setState(r);
+    if (r.locked) return;
+    setCfg(JSON.parse((await readSetting(SYNC_KEY).catch(() => null)) || "null"));
+    sync();
+  }
+
   useEffect(() => {
     loadVault()
       .then((r) => {
-        setState(r);
+        enter(r);
         if (r.locked) return;
         if (!accounts(r.vault).length) setScreen("quick"); // same default as the web app
         if (r.reset) showToast(t("status.reset"), true);
         else if (r.unsaved) showToast(t("status.noStorage"), true);
       })
       .catch((e) => setFatal(errText(e)));
-  }, [showToast]);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // suspended apps run no timers, so compare timestamps on resume instead
+  useEffect(() => {
+    let awayAt = 0;
+    const sub = AppState.addEventListener("change", (st) => {
+      if (st !== "active") return void (awayAt = awayAt || Date.now());
+      if (awayAt && Date.now() - awayAt > AUTO_LOCK_MS && lockModeOf(cur.current)) lock();
+      awayAt = 0;
+    });
+    return () => sub.remove();
+  }, []);
 
   const list = useMemo(() => (state?.vault ? accounts(state.vault) : []), [state]);
 
   async function update(nextVault) {
-    await saveVault(state.session, nextVault); // saved before it is shown, so what you see is on disk
-    setState((s) => ({ ...s, vault: nextVault }));
+    await saveVault(cur.current.session, nextVault); // saved before it is shown, so what you see is on disk
+    setState({ ...cur.current, vault: nextVault });
   }
   // for taps whose failure would otherwise vanish (save all, delete): say what went wrong
   const reportErrors = (fn) => (...a) => fn(...a).catch((e) => showToast(errText(e), true));
   async function add(tokens) {
-    const [next, n] = withTokens(state.vault, tokens);
-    if (n) await update(next);
+    const [next, n] = withTokens(cur.current.vault, tokens);
+    if (n) await update(next), sync();
     return n;
   }
   async function addOne(tk) {
     const n = await add([tk]);
-    await setSheet(null);
+    setSheet(null);
     setScreen("home");
     showToast(n ? t("status.added", { name: labelOf(tk) }) : t("quick.added", { n: 0 }));
   }
@@ -125,10 +168,178 @@ function Main() {
 
   // resolves with check(password)'s result, or null when cancelled
   const askPassword = (kind, check) => new Promise((resolve) => setPw({ kind, check, resolve }));
+  const askText = (title, initial = "") => new Promise((resolve) => setPw({ kind: "text", title, initial, check: (v) => v.trim(), resolve }));
+
+  // ---------- backup password ----------
+  async function setBackup(b) {
+    const c = cur.current;
+    if (lockModeOf(c)) {
+      // one password for everything when the app is locked: re-seal this device's copy with it
+      await saveVault(b, c.vault);
+      setState({ ...c, session: b, backup: b });
+    } else {
+      setState({ ...c, backup: b });
+      await keepBackupSession(b);
+    }
+  }
+  // asked only when first needed (backup, export, app lock)
+  async function ensureBackup() {
+    if (cur.current.backup) return cur.current.backup;
+    const b = await askPassword("new", (p) => createVault(p));
+    if (!b) throw new OtpError("JOIN_CANCELLED");
+    await setBackup(b);
+    return b;
+  }
+
+  // ---------- sync ----------
+  function sync(target = cfgRef.current, interactive = false) {
+    // one at a time; the result is merged into the *current* vault so edits made meanwhile are kept
+    return (syncQueue.current = syncQueue.current.then(async () => {
+      const started = cur.current;
+      const provider = providerFor(target, interactive);
+      if (!provider || !started?.backup) return false;
+      setChip({ state: "syncing", msg: t("status.syncing") });
+      try {
+        const synced = await syncVault(provider, started.backup, started.vault);
+        if (cur.current?.backup !== started.backup) return false; // locked or switched meanwhile: drop it
+        await update(merge(cur.current.vault, synced));
+        const at = Date.now();
+        setLastSync(at);
+        setChip({ state: "ok", msg: t("status.synced", { time: new Date(at).toLocaleTimeString(lang) }) });
+        return true;
+      } catch (e) {
+        // background syncs can't open Google's popup: a quiet "tap to sync" state instead of an error
+        if (e?.needsTap) return setChip({ state: "tap", msg: t("sync.signin") }), false;
+        const msg = e?.code === "DECRYPT_FAILED" ? t("sync.otherVault") : t("status.syncFailed", { msg: errText(e) });
+        setChip({ state: "error", msg });
+        showToast(msg, true);
+        return false;
+      }
+    }));
+  }
+
+  // Connect to a backup target. If it already holds a backup made elsewhere, ask for that backup's password
+  // and combine it with this device (this is also how a new device restores).
+  async function connectTarget(target) {
+    const remote = await providerFor(target, true).pull();
+    const b = cur.current.backup;
+    const same = remote.file && b && (await open(b, remote.file).then(() => true, () => false));
+    if (remote.file && !same) {
+      const theirs = await askPassword("existing", (p) => unlockFile(remote.file, p));
+      if (!theirs) throw new OtpError("JOIN_CANCELLED");
+      await update(merge(theirs.data, cur.current.vault));
+      await setBackup(theirs.session);
+    } else await ensureBackup();
+    // remember the target only once a first sync worked
+    if (await sync(target, true)) {
+      await writeSetting(SYNC_KEY, JSON.stringify(target));
+      setCfg(target);
+      setScreen("home");
+    }
+  }
+  const action = (fn) => async () => {
+    try {
+      await fn();
+    } catch (e) {
+      if (e?.code !== "JOIN_CANCELLED") showToast(t("status.cfFailed", { msg: errText(e) }), true);
+    }
+  };
+  const driveFlow = action(async () => {
+    setSheet(null);
+    await googleToken(false, true); // first thing inside the tap, so the browser allows Google's popup
+    await connectTarget({ type: "drive" });
+  });
+  // re-checks the target: a new sign-in or another device's new password is handled here
+  const syncNow = action(async () => {
+    setSheet(null);
+    const target = cfgRef.current;
+    if (!target) return;
+    if (target.type === "drive") await googleToken(false, true);
+    await connectTarget(target);
+  });
+  const serverFlow = action(async () => {
+    setSheet(null);
+    const url = await askText(t("prompt.cfUrl"), config.syncUrl);
+    if (!url) return;
+    await connectTarget(await createCloudflareVault(url));
+    if (cfgRef.current?.type === "cloudflare") await copyPairing();
+  });
+  const joinFlow = action(async () => {
+    setSheet(null);
+    const code = await askText(t("prompt.joinCode"));
+    if (!code) return;
+    await connectTarget(trustedPairing(code));
+  });
+  async function copyPairing() {
+    setSheet(null);
+    await copy(pairingCode(cfgRef.current), showToast, t("status.pairCopied"));
+  }
+  async function backupOff() {
+    if (!(await ask(t("confirm.backupOff")))) return;
+    await writeSetting(SYNC_KEY, null);
+    setCfg(null);
+    setChip({ state: "", msg: "" });
+    showToast(t("status.backupOff"));
+  }
+
+  // ---------- app lock ----------
+  async function setLock(want) {
+    try {
+      const c = cur.current;
+      if (want) {
+        const b = await ensureBackup();
+        await requirePassword(b, cur.current.vault);
+        setState({ ...cur.current, session: b });
+        showToast(t("status.lockOn"));
+      } else {
+        const session = await dropPassword(c.backup, c.vault);
+        setState({ ...c, session });
+        showToast(t("status.lockOff"));
+      }
+    } catch (e) {
+      if (e?.code !== "JOIN_CANCELLED") showToast(errText(e), true);
+    }
+  }
+  function lock() {
+    forgetGoogle();
+    setSheet(null);
+    setPw(null);
+    setScreen("home");
+    setState({ locked: true });
+  }
+
+  // ---------- backup files ----------
+  const onExport = action(async () => {
+    setSheet(null);
+    await exportBackup(await ensureBackup(), cur.current.vault);
+    showToast(t("app.exported"));
+  });
+  async function onImport() {
+    setSheet(null);
+    try {
+      const text = await readBackup();
+      if (!text) return;
+      // a file made with this backup password opens directly; any other asks for its password
+      const b = cur.current.backup;
+      let imported = b && (await open(b, text).catch(() => null));
+      if (!imported) {
+        const r = await askPassword("file", (p) => unlockFile(text, p));
+        if (!r) return;
+        imported = r.data;
+        if (!cur.current.backup) await setBackup(r.session); // a new device keeps using its backup's password
+      }
+      await update(merge(cur.current.vault, imported));
+      sync();
+      setScreen("home");
+      showToast(t("status.imported"));
+    } catch (e) {
+      showToast(t("status.importFailed", { msg: errText(e) }), true);
+    }
+  }
 
   if (fatal) return <Centered><Text style={[s.text, { color: C.danger }]}>{fatal}</Text></Centered>;
   if (!state) return <Centered><ActivityIndicator color={C.accent} /></Centered>;
-  if (state.locked) return <Unlock onOpen={setState} />;
+  if (state.locked) return <Unlock onOpen={enter} />;
 
   return (
     <SafeView style={s.root} bottom={false}>
@@ -138,6 +349,7 @@ function Main() {
           <Text style={s.brand}>Vault2FA</Text>
         </View>
         <View style={s.row}>
+          {!!cfg && <SyncChip chip={chip} onPress={syncNow} />}
           {screen === "home" && <IconButton icon="zap" a11y={t("app.quick")} onPress={() => setScreen("quick")} />}
           {screen === "home" && list.length > 0 && (
             <Pressable style={({ pressed }) => [s.addBtn, pressed && { opacity: 0.7 }]} hitSlop={8} onPress={() => setSheet("scan")}
@@ -158,7 +370,7 @@ function Main() {
       ) : (
         <Home list={list} now={now} toast={showToast} onAdd={setSheet} onQuick={() => setScreen("quick")} onDelete={(x) => {
           const name = x.issuer || x.account;
-          const del = reportErrors(() => update(withoutToken(state.vault, x.id)));
+          const del = reportErrors(async () => (await update(withoutToken(cur.current.vault, x.id)), sync()));
           if (Platform.OS === "web") return window.confirm(t("confirm.delete", { name })) && del();
           Alert.alert(t("token.delete"), t("confirm.delete", { name }), [{ text: t("add.cancel"), style: "cancel" }, { text: t("token.delete"), style: "destructive", onPress: del }]);
         }} />
@@ -168,26 +380,11 @@ function Main() {
 
       {sheet === "add" && <AddSheet visible onClose={() => setSheet(null)} onScan={() => setSheet("scan")} onSave={addOne} />}
       {sheet === "scan" && <ScanSheet visible onClose={() => setSheet(null)} onToken={addOne} onKey={() => setSheet("add")} />}
-      {sheet === "settings" && <SettingsSheet visible onClose={() => setSheet(null)}
-        onExport={async () => {
-          await setSheet(null);
-          const ok = await askPassword("new", (p) => exportBackup(state.vault, p).then(() => true));
-          if (ok) showToast(t("app.exported"));
-        }}
-        onImport={async () => {
-          await setSheet(null);
-          try {
-            const text = await readBackup();
-            if (!text) return;
-            const merged = await askPassword("file", (p) => importBackup(state.vault, text, p));
-            if (!merged) return;
-            await update(merged);
-            setScreen("home");
-            showToast(t("status.imported"));
-          } catch (e) {
-            showToast(t("status.importFailed", { msg: errText(e) }), true);
-          }
-        }} />}
+      {sheet === "settings" && (
+        <SettingsSheet onClose={() => setSheet(null)} cfg={cfg} lastSync={lastSync} locked={lockModeOf(state)}
+          onDrive={driveFlow} onServer={serverFlow} onJoin={joinFlow} onSyncNow={syncNow} onPair={copyPairing} onBackupOff={backupOff}
+          onLock={setLock} onLockNow={lock} onExport={onExport} onImport={onImport} />
+      )}
       <PasswordSheet req={pw} onDone={(v) => {
         pw.resolve(v);
         setPw(null);
@@ -251,24 +448,51 @@ function Home({ list, now, toast, onAdd, onQuick, onDelete }) {
       <FlatList data={list} keyExtractor={(x) => x.id} contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
         renderItem={({ item: x }) => (
           <TokenRow name={x.issuer || x.account} sub={x.issuer ? x.account : ""} code={codes[x.id]} left={remaining(x.period, now)} period={x.period}
-            onPress={() => codes[x.id] && copy(codes[x.id], toast, t("status.copied"))} onLongPress={() => onDelete(x)} />
+            onPress={() => codes[x.id] && copy(codes[x.id], toast, t("status.copied"))} onDelete={() => onDelete(x)} />
         )} />
     </View>
   );
 }
 
-function TokenRow({ name, sub, code, left, period, onPress, onLongPress }) {
+// one account, laid out like the web app: avatar, name, code, countdown pie, delete
+function TokenRow({ name, sub, code, left, period, onPress, onDelete }) {
   const low = left <= 5;
+  // two sibling buttons (copy, delete): a button inside a button is invalid on the web
   return (
-    <Pressable style={s.card} onPress={onPress} onLongPress={onLongPress} accessibilityRole="button" accessibilityHint={t("token.copy")}>
-      <View style={s.avatar}><Text style={s.avatarText}>{(name[0] || "?").toUpperCase()}</Text></View>
-      <View style={{ flex: 1 }}>
-        <Text style={s.name} numberOfLines={1}>{name}</Text>
-        {!!sub && <Text style={s.muted} numberOfLines={1}>{sub}</Text>}
-        <View style={s.bar}><View style={[s.barFill, { width: `${(left / period) * 100}%`, backgroundColor: low ? C.danger : C.accent }]} /></View>
-      </View>
-      <Text style={[s.code, low && { color: C.danger }]}>{code ? group(code) : "••• •••"}</Text>
-    </Pressable>
+    <View style={s.card}>
+      <Pressable style={s.cardMain} onPress={onPress} accessibilityRole="button" accessibilityHint={t("token.copy")}>
+        <View style={s.avatar}><Text style={s.avatarText}>{(name[0] || "?").toUpperCase()}</Text></View>
+        <View style={{ flex: 1 }}>
+          <Text style={s.name} numberOfLines={1}>{name}</Text>
+          {!!sub && <Text style={s.muted} numberOfLines={1}>{sub}</Text>}
+        </View>
+        <Text style={[s.code, low && { color: C.danger }]}>{code ? group(code) : "••• •••"}</Text>
+        <Pie left={left} period={period} color={low ? C.danger : C.accent} />
+      </Pressable>
+      {onDelete && (
+        <Pressable onPress={onDelete} hitSlop={8} style={{ padding: 4 }} accessibilityRole="button" accessibilityLabel={t("token.delete")}>
+          <Icon name="x" size={20} color={C.muted} />
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+// seconds left as a filled wedge from 12 o'clock, clockwise (the web app's conic-gradient ring)
+function Pie({ left, period, color, size = 36 }) {
+  const r = size / 2;
+  const f = Math.max(0, Math.min(1, left / period));
+  const a = f * 2 * Math.PI;
+  const x = r + r * Math.sin(a), y = r - r * Math.cos(a);
+  const wedge = f >= 1 ? null : `M${r} ${r}L${r} 0A${r} ${r} 0 ${f > 0.5 ? 1 : 0} 1 ${x} ${y}Z`;
+  return (
+    <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center", pointerEvents: "none" }}>
+      <Svg width={size} height={size} style={StyleSheet.absoluteFill}>
+        <Circle cx={r} cy={r} r={r} fill={C.line} />
+        {f >= 1 ? <Circle cx={r} cy={r} r={r} fill={color} /> : f > 0 && <Path d={wedge} fill={color} />}
+      </Svg>
+      <Text style={{ color: C.fg, fontSize: 12, fontVariant: ["tabular-nums"] }}>{left}</Text>
+    </View>
   );
 }
 
@@ -279,7 +503,7 @@ function Quick({ now, onBack, onSave, toast }) {
   const sec = Math.floor(now / 1000);
   useEffect(() => {
     let live = true;
-    quickCodes(entries).then((r) => live && setResults(r));
+    quickCodes(entries).then((r) => live && setResults(r), () => {}); // half-typed input: keep the last results
     return () => {
       live = false;
     };
@@ -402,15 +626,48 @@ function ScanSheet({ visible, onClose, onToken, onKey }) {
   );
 }
 
-function SettingsSheet({ visible, onClose, onExport, onImport }) {
+function SettingsSheet({ onClose, cfg, lastSync, locked, onDrive, onServer, onJoin, onSyncNow, onPair, onBackupOff, onLock, onLockNow, onExport, onImport }) {
+  const state = cfg
+    ? (cfg.type === "drive" ? t("backup.drive") : t("backup.server")) + (lastSync ? " · " + new Date(lastSync).toLocaleTimeString(lang) : "")
+    : t("backup.off");
   return (
-    <Sheet visible={visible} onClose={onClose} title={t("settings.title")}>
-      <Text style={s.section}>{t("file.title")}</Text>
-      <Button title={t("menu.export")} onPress={onExport} />
-      <Button title={t("menu.import")} onPress={onImport} />
-      <Text style={[s.muted, { marginTop: 16 }]}>{t("backup.off")}</Text>
+    <Sheet visible onClose={onClose} title={t("settings.title")}>
+      <ScrollView style={{ maxHeight: 520 }} contentContainerStyle={{ gap: 8 }}>
+        <Text style={s.section}>{t("backup.title")}</Text>
+        <Text style={{ color: cfg ? C.accent : "#f59e0b", fontSize: 14 }}>{state}</Text>
+        {!cfg && driveAvailable && <Button primary title={t("backup.enableDrive")} onPress={onDrive} />}
+        {!cfg && !!config.syncUrl && <Button title={t("menu.cf")} onPress={onServer} />}
+        {!cfg && !!config.syncUrl && <Button title={t("menu.join")} onPress={onJoin} />}
+        {!!cfg && <Button title={t("backup.now")} onPress={onSyncNow} />}
+        {cfg?.type === "cloudflare" && <Button title={t("menu.pair")} onPress={onPair} />}
+        {!!cfg && <Button title={t("backup.turnOff")} onPress={onBackupOff} />}
+
+        <Text style={[s.section, { marginTop: 12 }]}>{t("security.title")}</Text>
+        <View style={[s.row, { justifyContent: "space-between" }]}>
+          <Text style={[s.text, { flex: 1 }]}>{t("security.lock")}</Text>
+          <Switch value={locked} onValueChange={onLock} trackColor={{ true: C.accent, false: C.line }} accessibilityLabel={t("security.lock")} />
+        </View>
+        <Text style={s.muted}>{t("security.lockHelp")}</Text>
+        {locked && <Button title={t("menu.lock")} onPress={onLockNow} />}
+
+        <Text style={[s.section, { marginTop: 12 }]}>{t("file.title")}</Text>
+        <Button title={t("menu.export")} onPress={onExport} />
+        <Button title={t("menu.import")} onPress={onImport} />
+      </ScrollView>
       <View style={s.actions}><Button grow primary title={t("settings.done")} onPress={onClose} /></View>
     </Sheet>
+  );
+}
+
+// the cloud in the top bar: green when synced, red dot on errors, amber dot when Google needs a tap
+function SyncChip({ chip, onPress }) {
+  const color = chip.state === "ok" ? C.accent : chip.state === "error" ? C.danger : C.muted;
+  const dot = chip.state === "error" ? C.danger : chip.state === "tap" ? "#f59e0b" : null;
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={chip.msg || t("backup.now")} hitSlop={8} style={{ padding: 8 }}>
+      <Icon name="cloud" color={color} />
+      {dot && <View style={{ position: "absolute", top: 6, right: 6, width: 8, height: 8, borderRadius: 4, backgroundColor: dot, pointerEvents: "none" }} />}
+    </Pressable>
   );
 }
 
@@ -420,11 +677,12 @@ function PasswordSheet({ req, onDone }) {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    if (req) setValue(""), setErr(""), setBusy(false), setShow(false);
+    if (req) setValue(req.initial || ""), setErr(""), setBusy(false), setShow(false);
   }, [req]);
   if (!req) return null;
-  const title = req.kind === "new" ? t("pw.newTitle") : t("pw.existingTitle");
-  const text = req.kind === "new" ? t("pw.newText") : t("pw.fileText");
+  const plain = req.kind === "text"; // a plain text question (server address, pairing code)
+  const title = plain ? req.title : req.kind === "new" ? t("pw.newTitle") : t("pw.existingTitle");
+  const text = plain ? "" : t({ new: "pw.newText", existing: "pw.existingText", file: "pw.fileText" }[req.kind]);
   async function ok() {
     if (busy) return;
     if (req.kind === "new" && value.length < 10) return setErr(t("err.PASSWORD_TOO_SHORT"));
@@ -440,11 +698,11 @@ function PasswordSheet({ req, onDone }) {
   }
   return (
     <Sheet visible onClose={() => !busy && onDone(null)} title={title}>
-      <Text style={s.muted}>{text}</Text>
-      <Text style={s.label}>{t("pw.label")}</Text>
+      {!plain && <Text style={s.muted}>{text}</Text>}
+      {!plain && <Text style={s.label}>{t("pw.label")}</Text>}
       <View style={s.row}>
-        <TextInput style={[s.input, { flex: 1 }]} value={value} onChangeText={setValue} secureTextEntry={!show} autoCapitalize="none" autoCorrect={false} editable={!busy} onSubmitEditing={ok} autoFocus />
-        <Pressable onPress={() => setShow(!show)} style={{ padding: 10 }}><Text style={s.link}>{t("pw.show")}</Text></Pressable>
+        <TextInput style={[s.input, { flex: 1 }]} value={value} onChangeText={setValue} secureTextEntry={!plain && !show} autoCapitalize="none" autoCorrect={false} editable={!busy} onSubmitEditing={ok} autoFocus />
+        {!plain && <Pressable onPress={() => setShow(!show)} style={{ padding: 10 }}><Text style={s.link}>{t("pw.show")}</Text></Pressable>}
       </View>
       {busy && <View style={[s.row, { marginTop: 10 }]}><ActivityIndicator color={C.accent} /><Text style={[s.muted, { flex: 1 }]}>{t("app.slow")}</Text></View>}
       {!!err && <Text style={{ color: C.danger, marginTop: 8 }}>{err}</Text>}
@@ -501,6 +759,8 @@ function IconButton({ icon, a11y, onPress }) {
 const ICONS = {
   zap: <Path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z" />,
   plus: <Path d="M12 5v14M5 12h14" />,
+  x: <Path d="M18 6 6 18M6 6l12 12" />,
+  cloud: <Path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8a4.5 4.5 0 0 1-1 8.9H7z" />,
   qr: (
     <>
       <Rect x="3" y="3" width="5" height="5" rx="1" />
@@ -549,13 +809,12 @@ const s = StyleSheet.create({
   empty: { padding: 24, paddingTop: 48, gap: 12, maxWidth: 560, width: "100%", alignSelf: "center" },
   quickCard: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 12, padding: 14, borderRadius: 14, borderWidth: 1, borderStyle: "dashed", borderColor: "#22c55e88", backgroundColor: "#22c55e1a" },
   quickIcon: { width: 40, height: 40, alignItems: "center", justifyContent: "center", borderRadius: 10, backgroundColor: "#22c55e38" },
+  cardMain: { flex: 1, flexDirection: "row", alignItems: "center", gap: 12 },
   card: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: C.card, borderRadius: 14, padding: 14, marginBottom: 10 },
   avatar: { width: 42, height: 42, borderRadius: 21, backgroundColor: "#14532d", alignItems: "center", justifyContent: "center" },
   avatarText: { color: C.fg, fontWeight: "800", fontSize: 17 },
   name: { color: C.fg, fontSize: 16, fontWeight: "700" },
-  code: { color: C.accent, fontSize: 26, fontWeight: "700", fontVariant: ["tabular-nums"], fontFamily: MONO },
-  bar: { height: 3, borderRadius: 2, backgroundColor: C.line, marginTop: 8, overflow: "hidden" },
-  barFill: { height: 3 },
+  code: { color: C.accent, fontSize: 24, fontWeight: "700", fontVariant: ["tabular-nums"], fontFamily: MONO },
   bigLogo: { width: 76, height: 76, alignSelf: "center", marginBottom: 8 },
   addBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
   toast: { position: "absolute", left: 16, right: 16, bottom: 110, backgroundColor: "#14532d", padding: 14, borderRadius: 12 },

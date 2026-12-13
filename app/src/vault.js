@@ -82,14 +82,26 @@ export function parseInput(key, name) {
   return validateToken({ secret: k, issuer: n, account: "", algorithm: "SHA1", digits: 6, period: 30 });
 }
 
-export async function exportBackup(vault, password) {
-  const session = await createVault(password); // slow on purpose (PBKDF2 600k)
-  await store.shareFile(`vault2fa-backup-${new Date().toISOString().slice(0, 10)}.json`, await seal(session, vault));
+// a backup file sealed with the backup password (the same format the web app and sync use)
+export async function exportBackup(backup, vault) {
+  await store.shareFile(`vault2fa-backup-${new Date().toISOString().slice(0, 10)}.json`, await seal(backup, vault));
 }
-export async function readBackup() {
-  return store.pickFile();
+export const readBackup = () => store.pickFile();
+
+// "Require password" on: the copy on this device is sealed with the backup password and the device key is forgotten.
+export async function requirePassword(backup, vault) {
+  await store.writeVault(await seal(backup, vault));
+  await store.deleteDeviceKey();
+  await store.saveBackup(null);
 }
-export async function importBackup(vault, text, password) {
-  const { data } = await unlockFile(text, password);
-  return merge(vault, data);
+// …and off again: a fresh device key. Returns the new local session.
+export async function dropPassword(backup, vault) {
+  const { key } = await store.createDeviceKey();
+  const session = { key, kdf: DEVICE_KDF };
+  await store.writeVault(await seal(session, vault));
+  await store.saveBackup(backup);
+  return session;
 }
+export const keepBackupSession = (s) => store.saveBackup(s);
+export const readSetting = (k) => store.getItem(k);
+export const writeSetting = (k, v) => store.setItem(k, v);

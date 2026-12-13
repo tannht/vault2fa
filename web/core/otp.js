@@ -14,6 +14,7 @@ export function base32Decode(input) {
     bits += 5;
     if (bits >= 8) { out.push((value >>> (bits - 8)) & 255); bits -= 8; }
   }
+  if (!out.length) throw new OtpError("INVALID_SECRET"); // a single character is no key (HMAC rejects an empty one)
   return new Uint8Array(out);
 }
 

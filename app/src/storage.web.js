@@ -21,6 +21,7 @@ const keyPut = (k, v) => idb("readwrite", (s) => s.put(v, k));
 const keyDel = (k) => idb("readwrite", (s) => s.delete(k));
 
 export const loadDeviceKey = () => keyGet("device").catch(() => null);
+export const deleteDeviceKey = () => keyDel("device");
 // Returns { key, saved }. saved=false: private mode or storage blocked; codes work until the tab closes.
 export async function createDeviceKey() {
   const key = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
