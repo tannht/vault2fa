@@ -376,6 +376,7 @@ $("#quick-input").addEventListener("input", () => {
 
 function renderQuick() {
   $("#quick-empty").hidden = quickEntries.length > 0;
+  $("#quick-actions").hidden = !quickEntries.some((e) => !e.error); // nothing to copy or save yet
   $("#quick-results").replaceChildren(
     ...quickEntries.map((e) => {
       const li = document.createElement("li");
