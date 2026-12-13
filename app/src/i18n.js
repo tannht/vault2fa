@@ -1,6 +1,9 @@
 // Reuses the web app's 11-language strings; only app-specific strings live here.
+import { Platform } from "react-native";
 import { getLocales } from "expo-localization";
-import { DICTIONARIES } from "../../web/i18n.js";
+import { DICTIONARIES, LANGS } from "../../web/i18n.js";
+
+export { LANGS };
 
 const APP = {
   en: {
@@ -25,9 +28,22 @@ const APP = {
   },
 };
 
-const code = (getLocales()[0]?.languageCode || "en").toLowerCase();
-export const lang = DICTIONARIES[code] ? code : "en";
-export const isRTL = lang === "ar";
+const web = Platform.OS === "web";
+const pick = (l) => (l && DICTIONARIES[l.slice(0, 2).toLowerCase()] ? l.slice(0, 2).toLowerCase() : null);
+// web: like the old site (?lang=, then the saved choice under the same "lang" key, else English, the language search engines see);
+// phones: the device language
+export let lang = (web ? pick(new URLSearchParams(location.search).get("lang")) || pick(localStorage.getItem("lang")) : pick(getLocales()[0]?.languageCode)) || "en";
+export let isRTL = lang === "ar";
+const applyDocument = () => web && ((document.documentElement.lang = lang), (document.documentElement.dir = isRTL ? "rtl" : "ltr"));
+applyDocument();
+
+// shortcut: on phones a switch to or from Arabic flips the layout direction only after the app restarts
+export function setLang(l) {
+  lang = DICTIONARIES[l] ? l : "en";
+  isRTL = lang === "ar";
+  applyDocument();
+  if (web) localStorage.setItem("lang", lang);
+}
 
 export function t(key, vars = {}) {
   const s = APP[lang]?.[key] ?? APP.en[key] ?? DICTIONARIES[lang][key] ?? DICTIONARIES.en[key] ?? key;

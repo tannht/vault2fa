@@ -1,14 +1,14 @@
 // Vault2FA for phones: the same model as the web app (web/app.js), as one small React Native app.
 // Screens: account list (home), "code without saving" (quick), plus sheets for add, scan, settings and passwords.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, AppState, BackHandler, FlatList, I18nManager, Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, AppState, BackHandler, FlatList, I18nManager, Image, Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Clipboard from "expo-clipboard";
 import { base32Decode, totp, remaining, parseLines, quickCodes, formatResults, createVault, unlockFile, open, merge, syncVault, OtpError } from "../web/core/index.js";
-import { t, errText, isRTL, lang } from "./src/i18n";
+import { t, errText, isRTL, lang, LANGS, setLang } from "./src/i18n";
 import { loadVault, unlockVault, saveVault, accounts, withTokens, withoutToken, parseInput, exportBackup, readBackup, requirePassword, dropPassword, keepBackupSession, readSetting, writeSetting } from "./src/vault";
 import { providerFor, SYNC_KEY } from "./src/sync";
 import { driveAvailable, googleToken, forgetGoogle } from "./src/google";
@@ -18,6 +18,7 @@ const C = { bg: "#0f172a", card: "#1e293b", fg: "#f1f5f9", muted: "#94a3b8", acc
 const MONO = Platform.select({ ios: "Menlo", android: "monospace", default: "monospace" });
 const group = (code) => (code.length === 6 ? code.slice(0, 3) + " " + code.slice(3) : code);
 const LOGO = require("./assets/splash-icon.png"); // the rounded app icon, transparent corners
+const WEB = Platform.OS === "web";
 const AUTO_LOCK_MS = 5 * 60_000; // "Require password": lock after 5 minutes away, as on the web
 const lockModeOf = (st) => !!st?.session && st.session.kdf.alg !== "DEVICE";
 const ask = (msg) =>
@@ -81,7 +82,8 @@ export default function App() {
 function Main() {
   const [state, setStateRaw] = useState(null); // { session, vault, backup } | { locked: true }
   const [fatal, setFatal] = useState(null);
-  const [screen, setScreen] = useState("home");
+  const [screen, setScreenState] = useState(() => (WEB && location.hash === "#quick" ? "quick" : "home"));
+  const [, setLangTick] = useState(0); // re-render everything after a language change
   const [sheet, setSheetState] = useState(null); // "add" | "scan" | "settings"
   const [pw, setPw] = useState(null); // { kind, check, resolve }
   const [toast, setToastState] = useState(null);
@@ -103,6 +105,25 @@ function Main() {
     cfgRef.current = c;
     setCfgRaw(c);
   };
+  // On the web the quick view has its own address, /#quick, so it can be bookmarked and the back button leaves it.
+  function setScreen(name, replace = false) {
+    if (WEB && name === "quick" && location.hash !== "#quick") replace ? history.replaceState(null, "", "#quick") : (location.hash = "quick");
+    if (WEB && name !== "quick" && location.hash === "#quick") history.replaceState(null, "", location.pathname + location.search);
+    setScreenState(name);
+  }
+  useEffect(() => {
+    if (!WEB) return;
+    const onHash = () => setScreenState(location.hash === "#quick" ? "quick" : "home");
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+  async function chooseLang(l) {
+    setLang(l);
+    if (!WEB) await writeSetting("lang", l).catch(() => {});
+    setSheet(null);
+    setLangTick((n) => n + 1);
+  }
+
   const showToast = useCallback((msg, error = false) => {
     setToastState({ msg, error });
     clearTimeout(toastTimer.current);
@@ -119,11 +140,13 @@ function Main() {
   }
 
   useEffect(() => {
-    loadVault()
+    (WEB ? Promise.resolve(null) : readSetting("lang").catch(() => null))
+      .then((l) => l && (setLang(l), setLangTick((n) => n + 1)))
+      .then(loadVault)
       .then((r) => {
         enter(r);
         if (r.locked) return;
-        if (!accounts(r.vault).length) setScreen("quick"); // same default as the web app
+        if (!accounts(r.vault).length && !(WEB && location.hash)) setScreen("quick", true); // same default as the web app
         if (r.reset) showToast(t("status.reset"), true);
         else if (r.unsaved) showToast(t("status.noStorage"), true);
       })
@@ -325,6 +348,7 @@ function Main() {
 
   return (
     <SafeView style={s.root} bottom={false}>
+      <View style={s.page}>
       <View style={s.topbar}>
         <View style={s.row}>
           <Image source={LOGO} style={{ width: 34, height: 34 }} accessibilityIgnoresInvertColors />
@@ -344,13 +368,13 @@ function Main() {
       </View>
 
       {screen === "quick" ? (
-        <Quick now={now} onBack={() => setScreen("home")} toast={showToast} onSave={reportErrors(async (tokens) => {
+        <Quick now={now} onBack={() => setScreen("home")} toast={showToast} onLang={() => setSheet("lang")} onSave={reportErrors(async (tokens) => {
           const n = await add(tokens);
           setScreen("home");
           showToast(t("quick.added", { n }));
         })} />
       ) : (
-        <Home list={list} now={now} toast={showToast} onAdd={setSheet} onQuick={() => setScreen("quick")} onDelete={(x) => {
+        <Home list={list} now={now} toast={showToast} onAdd={setSheet} onLang={() => setSheet("lang")} onQuick={() => setScreen("quick")} onDelete={(x) => {
           const name = x.issuer || x.account;
           const del = reportErrors(async () => (await update(withoutToken(cur.current.vault, x.id)), sync()));
           if (Platform.OS === "web") return window.confirm(t("confirm.delete", { name })) && del();
@@ -358,15 +382,17 @@ function Main() {
         }} />
       )}
 
+      </View>
       {toast && <View style={[s.toast, toast.error && { backgroundColor: "#7f1d1d" }, { pointerEvents: "none" }]}><Text style={[s.text, s.center]}>{toast.msg}</Text></View>}
 
       {sheet === "add" && <AddSheet visible onClose={() => setSheet(null)} onScan={() => setSheet("scan")} onSave={addOne} />}
       {sheet === "scan" && <ScanSheet visible onClose={() => setSheet(null)} onToken={addOne} onKey={() => setSheet("add")} />}
       {sheet === "settings" && (
         <SettingsSheet onClose={() => setSheet(null)} cfg={cfg} lastSync={lastSync} locked={lockModeOf(state)}
-          onDrive={driveFlow} onSyncNow={syncNow} onBackupOff={backupOff}
+          onDrive={driveFlow} onSyncNow={syncNow} onBackupOff={backupOff} onLang={() => setSheet("lang")}
           onLock={setLock} onLockNow={lock} onExport={onExport} onImport={onImport} />
       )}
+      {sheet === "lang" && <LangSheet onClose={() => setSheet(null)} onPick={chooseLang} />}
       <PasswordSheet req={pw} onDone={(v) => {
         pw.resolve(v);
         setPw(null);
@@ -406,7 +432,7 @@ function Unlock({ onOpen }) {
   );
 }
 
-function Home({ list, now, toast, onAdd, onQuick, onDelete }) {
+function Home({ list, now, toast, onAdd, onQuick, onDelete, onLang }) {
   const codes = useCodes(list, now);
   if (!list.length)
     return (
@@ -423,6 +449,7 @@ function Home({ list, now, toast, onAdd, onQuick, onDelete }) {
             <Text style={s.muted}>{t("quick.cardText")}</Text>
           </View>
         </Pressable>
+        <Footer onLang={onLang} />
       </ScrollView>
     );
   return (
@@ -431,7 +458,8 @@ function Home({ list, now, toast, onAdd, onQuick, onDelete }) {
         renderItem={({ item: x }) => (
           <TokenRow name={x.issuer || x.account} sub={x.issuer ? x.account : ""} code={codes[x.id]} left={remaining(x.period, now)} period={x.period}
             onPress={() => codes[x.id] && copy(codes[x.id], toast, t("status.copied"))} onDelete={() => onDelete(x)} />
-        )} />
+        )}
+        ListFooterComponent={<Footer onLang={onLang} />} />
     </View>
   );
 }
@@ -478,7 +506,7 @@ function Pie({ left, period, color, size = 36 }) {
   );
 }
 
-function Quick({ now, onBack, onSave, toast }) {
+function Quick({ now, onBack, onSave, toast, onLang }) {
   const [text, setText] = useState("");
   const [results, setResults] = useState([]);
   const entries = useMemo(() => parseLines(text), [text]);
@@ -520,6 +548,7 @@ function Quick({ now, onBack, onSave, toast }) {
             <Button grow title={t("quick.saveAll")} onPress={() => onSave(good.map((r) => ({ ...r.token, issuer: labelOf(r.token, r.label) })))} />
           </View>
         )}
+        <Footer onLang={onLang} />
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -608,7 +637,7 @@ function ScanSheet({ visible, onClose, onToken, onKey }) {
   );
 }
 
-function SettingsSheet({ onClose, cfg, lastSync, locked, onDrive, onSyncNow, onBackupOff, onLock, onLockNow, onExport, onImport }) {
+function SettingsSheet({ onClose, cfg, lastSync, locked, onDrive, onSyncNow, onBackupOff, onLang, onLock, onLockNow, onExport, onImport }) {
   const state = cfg
     ? t("backup.drive") + (lastSync ? " · " + new Date(lastSync).toLocaleTimeString(lang) : "")
     : t("backup.off");
@@ -632,9 +661,51 @@ function SettingsSheet({ onClose, cfg, lastSync, locked, onDrive, onSyncNow, onB
         <Text style={[s.section, { marginTop: 12 }]}>{t("file.title")}</Text>
         <Button title={t("menu.export")} onPress={onExport} />
         <Button title={t("menu.import")} onPress={onImport} />
+
+        <Text style={[s.section, { marginTop: 12 }]}>{t("lang.label")}</Text>
+        <Button title={LANGS[lang]} onPress={onLang} />
       </ScrollView>
       <View style={s.actions}><Button grow primary title={t("settings.done")} onPress={onClose} /></View>
     </Sheet>
+  );
+}
+
+function LangSheet({ onClose, onPick }) {
+  return (
+    <Sheet visible onClose={onClose} title={t("lang.label")}>
+      <ScrollView style={{ maxHeight: 460 }}>
+        {Object.entries(LANGS).map(([code, label]) => (
+          <Pressable key={code} onPress={() => onPick(code)} accessibilityRole="button" style={({ pressed }) => [s.langRow, pressed && { opacity: 0.6 }]}>
+            <Text style={[s.text, code === lang && { color: C.accent, fontWeight: "700" }]}>{label}</Text>
+          </Pressable>
+        ))}
+      </ScrollView>
+    </Sheet>
+  );
+}
+
+// a link that is a real <a href> on the web (new tab for other sites) and opens the browser on phones
+const SITE = WEB ? "" : "https://vault2fa.io.vn";
+function Link({ url, children }) {
+  const external = /^https?:/.test(url);
+  const props = WEB ? { href: url, hrefAttrs: external ? { target: "_blank", rel: "noopener" } : undefined } : { onPress: () => Linking.openURL(url) };
+  return <Text style={s.footLink} {...props}>{children}</Text>;
+}
+// same footer as the old web app
+function Footer({ onLang }) {
+  return (
+    <View style={s.footer}>
+      <Pressable onPress={onLang} accessibilityRole="button" accessibilityLabel={t("lang.label")} style={s.langBtn}>
+        <Text style={s.text}>{LANGS[lang]}</Text>
+        <Icon name="down" size={18} color={C.muted} />
+      </Pressable>
+      <Text style={s.footText}>
+        <Link url={SITE + "/privacy.html"}>{t("footer.privacy")}</Link> · <Link url={SITE + "/terms.html"}>{t("footer.terms")}</Link> · Powered by <Link url="https://metoolzy.com/">Metoolzy</Link>
+      </Text>
+      <Text style={s.footText}>
+        {t("footer.linked")}: <Link url="https://blinky.io.vn/">Blinky</Link> · <Link url="https://aurion.io.vn/">Aurion</Link>
+      </Text>
+    </View>
   );
 }
 
@@ -738,6 +809,7 @@ const ICONS = {
   zap: <Path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z" />,
   plus: <Path d="M12 5v14M5 12h14" />,
   x: <Path d="M18 6 6 18M6 6l12 12" />,
+  down: <Path d="M6 9l6 6 6-6" />,
   cloud: <Path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8a4.5 4.5 0 0 1-1 8.9H7z" />,
   qr: (
     <>
@@ -793,6 +865,12 @@ const s = StyleSheet.create({
   avatarText: { color: C.fg, fontWeight: "800", fontSize: 17 },
   name: { color: C.fg, fontSize: 16, fontWeight: "700" },
   code: { color: C.accent, fontSize: 24, fontWeight: "700", fontVariant: ["tabular-nums"], fontFamily: MONO },
+  page: { flex: 1, width: "100%", maxWidth: 640, alignSelf: "center" }, // one centered column on wide screens, like the web app
+  footer: { alignItems: "center", gap: 10, paddingTop: 32, paddingBottom: 24 },
+  footText: { color: C.muted, fontSize: 13, textAlign: "center", lineHeight: 20 },
+  footLink: { color: C.muted, textDecorationLine: "underline" },
+  langBtn: { flexDirection: "row", alignItems: "center", gap: 8, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, borderRadius: 10, paddingVertical: 8, paddingHorizontal: 14 },
+  langRow: { paddingVertical: 12, paddingHorizontal: 4, borderBottomWidth: 1, borderBottomColor: C.line },
   bigLogo: { width: 76, height: 76, alignSelf: "center", marginBottom: 8 },
   addBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
   toast: { position: "absolute", left: 16, right: 16, bottom: 110, backgroundColor: "#14532d", padding: 14, borderRadius: 12 },
