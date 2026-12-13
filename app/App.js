@@ -738,7 +738,6 @@ function SettingsSheet({ onClose, cfg, lastSync, locked, onDrive, onSyncNow, onB
         <Text style={s.section}>{t("backup.title")}</Text>
         <Text style={{ color: cfg ? C.accent : "#f59e0b", fontSize: 14 }}>{state}</Text>
         {!cfg && driveAvailable && <Button primary title={t("backup.enableDrive")} onPress={onDrive} />}
-        {!cfg && !driveAvailable && !WEB && <Text style={s.muted}>{t("app.noDrive")}</Text>}
         {!!cfg && <Button title={t("backup.now")} onPress={onSyncNow} />}
         {!!cfg && <Button title={t("backup.turnOff")} onPress={onBackupOff} />}
 
