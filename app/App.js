@@ -92,6 +92,8 @@ function Main() {
     await saveVault(state.session, nextVault); // saved before it is shown, so what you see is on disk
     setState((s) => ({ ...s, vault: nextVault }));
   }
+  // for taps whose failure would otherwise vanish (save all, delete): say what went wrong
+  const reportErrors = (fn) => (...a) => fn(...a).catch((e) => showToast(errText(e), true));
   async function add(tokens) {
     const [next, n] = withTokens(state.vault, tokens);
     if (n) await update(next);
@@ -122,15 +124,15 @@ function Main() {
       </View>
 
       {screen === "quick" ? (
-        <Quick now={now} onBack={() => setScreen("home")} toast={showToast} onSave={async (tokens) => {
+        <Quick now={now} onBack={() => setScreen("home")} toast={showToast} onSave={reportErrors(async (tokens) => {
           const n = await add(tokens);
           setScreen("home");
           showToast(t("quick.added", { n }));
-        }} />
+        })} />
       ) : (
         <Home list={list} now={now} toast={showToast} onAdd={setSheet} onQuick={() => setScreen("quick")} onDelete={(x) => {
           const name = x.issuer || x.account;
-          const del = () => update(withoutToken(state.vault, x.id));
+          const del = reportErrors(() => update(withoutToken(state.vault, x.id)));
           if (Platform.OS === "web") return window.confirm(t("confirm.delete", { name })) && del();
           Alert.alert(t("token.delete"), t("confirm.delete", { name }), [{ text: t("add.cancel"), style: "cancel" }, { text: t("token.delete"), style: "destructive", onPress: del }]);
         }} />
