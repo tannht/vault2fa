@@ -15,6 +15,8 @@ I18nManager.allowRTL(isRTL);
 const C = { bg: "#0f172a", card: "#1e293b", fg: "#f1f5f9", muted: "#94a3b8", accent: "#22c55e", danger: "#f87171", line: "#334155" };
 const MONO = Platform.select({ ios: "Menlo", android: "monospace", default: "monospace" });
 const group = (code) => (code.length === 6 ? code.slice(0, 3) + " " + code.slice(3) : code);
+// TEMP debug for the iOS + button: shows in the terminal running `npx expo start`. Remove once fixed.
+const dbg = (...a) => __DEV__ && console.log("[v2fa]", ...a);
 const labelOf = (tk, label) => tk.issuer || label || tk.account || "••••" + tk.secret.slice(-3);
 
 function useNow() {
@@ -107,6 +109,7 @@ function Main() {
   }
 
   function setSheet(name) {
+    dbg("setSheet", name);
     Keyboard.dismiss();
     setSheetState(name);
   }
@@ -119,7 +122,8 @@ function Main() {
   if (state.locked) return <Unlock onOpen={setState} />;
 
   return (
-    <SafeAreaView style={s.root} edges={["top", "left", "right"]}>
+    <SafeAreaView style={s.root} edges={["top", "left", "right"]}
+      onTouchStart={(e) => dbg("touch at", Math.round(e.nativeEvent.pageX), Math.round(e.nativeEvent.pageY), "screen", screen, "sheet", sheet)}>
       <View style={s.topbar}>
         <Text style={s.brand}>Vault2FA</Text>
         <View style={s.row}>
@@ -230,7 +234,13 @@ function Home({ list, now, toast, onAdd, onQuick, onDelete }) {
           <TokenRow name={x.issuer || x.account} sub={x.issuer ? x.account : ""} code={codes[x.id]} left={remaining(x.period, now)} period={x.period}
             onPress={() => codes[x.id] && copy(codes[x.id], toast, t("status.copied"))} onLongPress={() => onDelete(x)} />
         )} />
-      <Pressable style={s.fab} onPress={() => onAdd("add")} accessibilityRole="button" accessibilityLabel={t("add.heading")}>
+      <Pressable style={s.fab} onPress={() => (dbg("+ onPress"), onAdd("add"))} accessibilityRole="button" accessibilityLabel={t("add.heading")}
+        onPressIn={() => dbg("+ pressIn")} onPressOut={() => dbg("+ pressOut")}
+        onLayout={(e) => {
+          const { x, y, width, height } = e.nativeEvent.layout;
+          dbg("+ button layout", Math.round(x), Math.round(y), Math.round(width), Math.round(height));
+          e.currentTarget?.measureInWindow?.((wx, wy, w, h) => dbg("+ button in window", Math.round(wx), Math.round(wy), Math.round(w), Math.round(h)));
+        }}>
         <Icon name="plus" size={30} color="#052e16" width={2.5} />
       </Pressable>
     </View>
@@ -441,6 +451,7 @@ function Overlay({ visible, onClose, style, children }) {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => (onClose(), true));
     return () => sub.remove();
   }, [visible, onClose]);
+  dbg("Overlay render, visible:", visible);
   if (!visible) return null;
   return <View style={[StyleSheet.absoluteFill, { zIndex: 10, elevation: 10 }, style]}>{children}</View>;
 }
