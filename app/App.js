@@ -1,7 +1,7 @@
 // Vault2FA for phones: the same model as the web app (web/app.js), as one small React Native app.
 // Screens: account list (home), "code without saving" (quick), plus sheets for add, scan, settings and passwords.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, BackHandler, FlatList, I18nManager, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, BackHandler, FlatList, I18nManager, Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
@@ -15,8 +15,7 @@ I18nManager.allowRTL(isRTL);
 const C = { bg: "#0f172a", card: "#1e293b", fg: "#f1f5f9", muted: "#94a3b8", accent: "#22c55e", danger: "#f87171", line: "#334155" };
 const MONO = Platform.select({ ios: "Menlo", android: "monospace", default: "monospace" });
 const group = (code) => (code.length === 6 ? code.slice(0, 3) + " " + code.slice(3) : code);
-// TEMP debug for the iOS + button: shows in the terminal running `npx expo start`. Remove once fixed.
-const dbg = (...a) => __DEV__ && console.log("[v2fa]", ...a);
+const LOGO = require("./assets/splash-icon.png"); // the rounded app icon, transparent corners
 const labelOf = (tk, label) => tk.issuer || label || tk.account || "••••" + tk.secret.slice(-3);
 
 // Insets applied as plain padding in JS. SafeAreaView pads natively on iOS, and under it the + button was
@@ -120,7 +119,6 @@ function Main() {
   }
 
   function setSheet(name) {
-    dbg("setSheet", name);
     Keyboard.dismiss();
     setSheetState(name);
   }
@@ -133,10 +131,12 @@ function Main() {
   if (state.locked) return <Unlock onOpen={setState} />;
 
   return (
-    <SafeView style={s.root} bottom={false}
-      onTouchStart={(e) => dbg("touch at", Math.round(e.nativeEvent.pageX), Math.round(e.nativeEvent.pageY), "screen", screen, "sheet", sheet)}>
+    <SafeView style={s.root} bottom={false}>
       <View style={s.topbar}>
-        <Text style={s.brand}>Vault2FA</Text>
+        <View style={s.row}>
+          <Image source={LOGO} style={{ width: 34, height: 34 }} accessibilityIgnoresInvertColors />
+          <Text style={s.brand}>Vault2FA</Text>
+        </View>
         <View style={s.row}>
           {screen === "home" && <IconButton icon="zap" a11y={t("app.quick")} onPress={() => setScreen("quick")} />}
           {screen === "home" && list.length > 0 && (
@@ -215,6 +215,7 @@ function Unlock({ onOpen }) {
   return (
     <SafeView style={s.root}>
       <ScrollView contentContainerStyle={s.empty} keyboardShouldPersistTaps="handled">
+        <Image source={LOGO} style={s.bigLogo} />
         <Text style={s.h2}>{t("unlock.title")}</Text>
         <Text style={s.label}>{t("pw.label")}</Text>
         <TextInput style={s.input} value={value} onChangeText={setValue} secureTextEntry autoCapitalize="none" autoCorrect={false} editable={!busy} onSubmitEditing={submit} autoFocus />
@@ -231,6 +232,7 @@ function Home({ list, now, toast, onAdd, onQuick, onDelete }) {
   if (!list.length)
     return (
       <ScrollView contentContainerStyle={s.empty}>
+        <Image source={LOGO} style={s.bigLogo} />
         <Text style={s.h2}>{t("empty.title")}</Text>
         <Text style={[s.muted, s.center]}>{t("empty.text")}</Text>
         <Button primary title={t("add.scan")} onPress={() => onAdd("scan")} />
@@ -462,7 +464,6 @@ function Overlay({ visible, onClose, style, children }) {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => (onClose(), true));
     return () => sub.remove();
   }, [visible, onClose]);
-  dbg("Overlay render, visible:", visible);
   if (!visible) return null;
   return <View style={[StyleSheet.absoluteFill, { zIndex: 10, elevation: 10 }, style]}>{children}</View>;
 }
@@ -555,6 +556,7 @@ const s = StyleSheet.create({
   code: { color: C.accent, fontSize: 26, fontWeight: "700", fontVariant: ["tabular-nums"], fontFamily: MONO },
   bar: { height: 3, borderRadius: 2, backgroundColor: C.line, marginTop: 8, overflow: "hidden" },
   barFill: { height: 3 },
+  bigLogo: { width: 76, height: 76, alignSelf: "center", marginBottom: 8 },
   addBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
   toast: { position: "absolute", left: 16, right: 16, bottom: 110, backgroundColor: "#14532d", padding: 14, borderRadius: 12 },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 16, justifyContent: "center" },
