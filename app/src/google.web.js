@@ -22,6 +22,17 @@ export async function googleToken(force = false, interactive = false) {
   if (!interactive) throw Object.assign(new Error(t("sync.signin")), { needsTap: true });
   await loadGis();
   return new Promise((resolve, reject) => {
+    // Google often never reports a popup that was closed or left (mobile tabs especially), which would leave the
+    // sync spinning and every later sync queued behind it: give up when this page is back without a token, or after 2 min.
+    let done = false;
+    const finish = (fn, v) => done || ((done = true), window.removeEventListener("focus", onFocus), clearTimeout(timer), fn(v));
+    const cancelled = () => finish(reject, Object.assign(new Error(t("sync.signin")), { needsTap: true }));
+    const onFocus = () => setTimeout(cancelled, 3000); // a granted token arrives before the popup closes
+    const timer = setTimeout(cancelled, 120000);
+    window.addEventListener("focus", onFocus);
+    const ok = resolve, fail = reject;
+    resolve = (v) => finish(ok, v);
+    reject = (e) => finish(fail, e);
     window.google.accounts.oauth2
       .initTokenClient({
         client_id: config.googleClientId,
