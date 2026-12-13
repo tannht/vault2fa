@@ -91,7 +91,7 @@ jobs:
 
   ios:
     needs: version
-    runs-on: macos-15
+    runs-on: macos-26 # Expo SDK 58 native code needs a recent Xcode (Swift 6.4); macos-15 tops out at Xcode 26.3
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
