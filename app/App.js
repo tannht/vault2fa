@@ -143,7 +143,7 @@ function Main() {
         }} />
       )}
 
-      {toast && <View style={[s.toast, toast.error && { backgroundColor: "#7f1d1d" }]} pointerEvents="none"><Text style={[s.text, s.center]}>{toast.msg}</Text></View>}
+      {toast && <View style={[s.toast, toast.error && { backgroundColor: "#7f1d1d" }, { pointerEvents: "none" }]}><Text style={[s.text, s.center]}>{toast.msg}</Text></View>}
 
       {sheet === "add" && <AddSheet visible onClose={() => setSheet(null)} onScan={() => setSheet("scan")} onSave={addOne} />}
       {sheet === "scan" && <ScanSheet visible onClose={() => setSheet(null)} onToken={addOne} />}
@@ -486,12 +486,15 @@ const ICONS = {
     </>
   ),
 };
+// Decoration only: on iOS an Svg takes the touch for itself, so a button whose middle is an icon (the + button) never got pressed.
 function Icon({ name, size = 22, color = C.fg, width = 2 }) {
   return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round"
-      style={name === "back" && isRTL ? { transform: [{ scaleX: -1 }] } : undefined}>
-      {ICONS[name]}
-    </Svg>
+    <View style={{ pointerEvents: "none" }}>
+      <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round"
+        pointerEvents="none" style={name === "back" && isRTL ? { transform: [{ scaleX: -1 }] } : undefined}>
+        {ICONS[name]}
+      </Svg>
+    </View>
   );
 }
 const Centered = ({ children }) => <View style={[s.root, { alignItems: "center", justifyContent: "center", padding: 24 }]}>{children}</View>;
