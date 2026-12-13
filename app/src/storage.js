@@ -3,6 +3,8 @@ import * as SecureStore from "expo-secure-store";
 import * as Sharing from "expo-sharing";
 import * as DocumentPicker from "expo-document-picker";
 import { File, Paths } from "expo-file-system";
+import { Platform } from "react-native";
+import { isRunningInExpoGo } from "expo";
 import { rawKeyBytes } from "./subtle";
 
 const KEY = "vault2fa.device";
@@ -29,7 +31,11 @@ export async function createDeviceKey() {
 // when the enrolled faces or fingerprints change; the password then opens the app again.
 const BIO = "vault2fa.bio";
 const BIO_OPTS = (prompt) => ({ ...KEY_OPTS, requireAuthentication: true, authenticationPrompt: prompt });
+// Expo Go on iPhone has no Face ID permission (NSFaceIDUsageDescription), so iOS refuses biometric keychain items there:
+// it takes a build of this app (app.json declares the permission).
+export const bioNeedsBuild = Platform.OS === "ios" && isRunningInExpoGo();
 export const bioAvailable = () => {
+  if (bioNeedsBuild) return false;
   try {
     return SecureStore.canUseBiometricAuthentication();
   } catch {

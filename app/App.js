@@ -9,7 +9,7 @@ import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Clipboard from "expo-clipboard";
 import { base32Decode, totp, remaining, parseLines, quickCodes, formatResults, createVault, unlockFile, open, merge, syncVault, OtpError } from "./core/index.js";
 import { t, errText, isRTL, lang, LANGS, setLang } from "./src/i18n";
-import { loadVault, unlockVault, eraseVault, bioAvailable, bioEnabled, enableBio, disableBio, refreshBio, unlockWithBio, saveVault, accounts, withTokens, withoutToken, parseInput, exportBackup, readBackup, requirePassword, dropPassword, keepBackupSession, readSetting, writeSetting } from "./src/vault";
+import { loadVault, unlockVault, eraseVault, bioAvailable, bioNeedsBuild, bioEnabled, enableBio, disableBio, refreshBio, unlockWithBio, saveVault, accounts, withTokens, withoutToken, parseInput, exportBackup, readBackup, requirePassword, dropPassword, keepBackupSession, readSetting, writeSetting } from "./src/vault";
 import { providerFor, SYNC_KEY } from "./src/sync";
 import { driveAvailable, googleToken, forgetGoogle } from "./src/google";
 
@@ -709,6 +709,7 @@ function SettingsSheet({ onClose, cfg, lastSync, locked, onDrive, onSyncNow, onB
             <Text style={s.muted}>{t("bio.help")}</Text>
           </>
         )}
+        {locked && bioNeedsBuild && <Text style={s.muted}>{t("bio.needsBuild")}</Text>}
         {locked && <Button title={t("menu.lock")} onPress={onLockNow} />}
 
         <Text style={[s.section, { marginTop: 12 }]}>{t("file.title")}</Text>

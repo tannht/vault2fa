@@ -12,6 +12,8 @@ mock.module("expo-secure-store", () => ({
 mock.module("expo-sharing", () => ({}));
 mock.module("expo-document-picker", () => ({}));
 mock.module("expo-file-system", () => ({ File: class {}, Paths: {} }));
+mock.module("expo", () => ({ isRunningInExpoGo: () => false }));
+mock.module("react-native", () => ({ Platform: { OS: "ios" } }));
 
 test("the backup session survives a restart on phones, and is gone once deleted", async () => {
   const real = globalThis.crypto;

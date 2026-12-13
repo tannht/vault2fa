@@ -45,6 +45,7 @@ export async function unlockVault(password) {
 // Face ID / fingerprint for "Require password": the same password-derived key, kept behind biometrics.
 const BIO_SETTING = "vault2fa:bio";
 export const bioAvailable = () => store.bioAvailable();
+export const bioNeedsBuild = store.bioNeedsBuild;
 export const bioEnabled = async () => store.bioAvailable() && (await store.getItem(BIO_SETTING).catch(() => null)) === "1";
 export async function enableBio(session, prompt) {
   await store.saveBioKey(session.key, prompt);
