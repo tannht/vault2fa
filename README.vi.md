@@ -43,7 +43,7 @@ Bảng D1 tự tạo ở request đầu tiên. Chạy thử cục bộ: `npx wra
 1. Google Cloud Console → *APIs & Services* → bật **Google Drive API**.
 2. *OAuth consent screen*: chọn External, thêm scope `.../auth/drive.appdata` (app chỉ thấy thư mục ẩn của chính nó, không đọc được file khác của người dùng).
 3. *Credentials* → *OAuth client ID* → loại **Web application** → *Authorized JavaScript origins* = domain của PWA (ví dụ `https://vault2fa.example.workers.dev`).
-4. Dán Client ID vào `.env` → `GOOGLE_CLIENT_ID`, rồi `npm run deploy`.
+4. Dán Client ID vào `app/.env` → `GOOGLE_CLIENT_ID`, rồi `npm run deploy`.
 
 Vault nằm trong `appDataFolder` (ẩn với người dùng trong giao diện Drive).
 

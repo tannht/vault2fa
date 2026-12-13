@@ -1,4 +1,4 @@
-// Optional Google Tag Manager: loads only when the deploy sets GTM_ID (see .env.example). Off in this repo.
+// Optional Google Tag Manager: loads only when the deploy sets GTM_ID (see app/.env.example). Off in this repo.
 import config from "./config.js";
 
 if (config.gtmId) {

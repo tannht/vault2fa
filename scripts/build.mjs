@@ -1,6 +1,6 @@
 // Builds dist/ (what the Worker serves): the Expo app's web export, which also copies app/public/ (privacy/terms
-// pages, icons, manifest, _headers, analytics), plus the SEO head and service worker from app/site/ and the settings in .env.
-// Run: node --env-file=.env scripts/build.mjs   (npm run deploy does this)
+// pages, icons, manifest, _headers, analytics), plus the SEO head and service worker from app/site/ and the settings in app/.env.
+// Run: node --env-file=app/.env scripts/build.mjs   (npm run deploy does this)
 // GOOGLE_CLIENT_SECRET is deliberately never read: a browser app must not ship it.
 import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -21,7 +21,7 @@ execFileSync("npx", ["expo", "export", "-p", "web", "--output-dir", dist], {
   env: { ...Object.fromEntries(Object.entries(env).filter(([k]) => !/SECRET|TOKEN|^GOOGLE_|^EXPO_PUBLIC_/.test(k))), NODE_ENV: "production", EXPO_PUBLIC_GOOGLE_CLIENT_ID: settings.googleClientId },
 });
 
-writeFileSync(join(dist, "config.js"), `// Generated from .env by scripts/build.mjs (read by analytics.js)\nexport default ${JSON.stringify(settings, null, 2)};\n`);
+writeFileSync(join(dist, "config.js"), `// Generated from app/.env by scripts/build.mjs (read by analytics.js)\nexport default ${JSON.stringify(settings, null, 2)};\n`);
 
 // the app page: SEO, social cards, icons and manifest from app/site/head.html; full-bleed viewport for phones
 let html = readFileSync(join(dist, "index.html"), "utf8")

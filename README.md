@@ -42,7 +42,7 @@ TypeScript types are included. See [docs/integration.md](https://github.com/tann
 ## Run the website
 The website is the app's web build (`app/`, react-native-web). `npm run deploy` builds it into `dist/` and deploys it on a
 Cloudflare Worker; any static host serving `dist/` with the headers in `app/public/_headers` works too. Backup and sync
-go through Google Drive (set `GOOGLE_CLIENT_ID` in `.env`, [setup](#google-drive-setup)); without it, people back up
+go through Google Drive (set `GOOGLE_CLIENT_ID` in `app/.env`, [setup](#google-drive-setup)); without it, people back up
 with encrypted files.
 
 HTTPS is required outside `localhost`, because WebCrypto, service workers and the camera need a secure context.
@@ -51,8 +51,8 @@ HTTPS is required outside `localhost`, because WebCrypto, service workers and th
 1. Google Cloud Console → enable the **Google Drive API**.
 2. OAuth consent screen: add the scope `https://www.googleapis.com/auth/drive.appdata`. The app can only see its own hidden folder.
 3. Credentials → OAuth client ID → **Web application** → *Authorized JavaScript origins* = your site's origin.
-4. Put the client ID in `.env` as `GOOGLE_CLIENT_ID` (the build passes it to the app), then `npm run deploy`.
-5. Phones: create an OAuth client of type **iOS** (bundle ID `vn.io.vault2fa`) and one of type **Android** (package `vn.io.vault2fa` + the signing key's SHA-1), set `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` and `EXPO_PUBLIC_GOOGLE_CLIENT_ID` in `app/.env` (see `.env.example`), then build the app (`npx expo run:ios` / `run:android`, or EAS). Expo Go can't sign in to Google.
+4. Put the client ID in `app/.env` as `GOOGLE_CLIENT_ID` (the build passes it to the app), then `npm run deploy`.
+5. Phones: create an OAuth client of type **iOS** (bundle ID `vn.io.vault2fa`) and one of type **Android** (package `vn.io.vault2fa` + the signing key's SHA-1), set `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` and `EXPO_PUBLIC_GOOGLE_CLIENT_ID` in `app/.env` (see `app/.env.example`), then build the app (`npx expo run:ios` / `run:android`, or EAS). Expo Go can't sign in to Google.
 6. For `npx expo start --web` on your machine, put `EXPO_PUBLIC_GOOGLE_CLIENT_ID=<client id>` in `app/.env` (git-ignored) and add `http://localhost:8081` (or the port you use) to the authorized origins.
 
 ## Phone app (preview)
@@ -87,7 +87,7 @@ bun start         # http://localhost:8787 (serves dist/: build it first with nod
 npx wrangler dev  # same app on the Workers runtime
 ```
 To add a language, copy the `en` block in `app/src/strings.js`. A test checks that every language has every key and the same {placeholders}; add RTL languages to `RTL`.
-`npm run deploy` builds `dist/` (the app's web export, `app/public/`, and the head and service worker in `app/site/`) with the settings in `.env` (copy `.env.example`: Google client ID, optional
+`npm run deploy` builds `dist/` (the app's web export, `app/public/`, and the head and service worker in `app/site/`) with the settings in `app/.env` (copy `app/.env.example`: Google client ID, optional
 Google Tag Manager ID), then deploys with the git-ignored `wrangler.deploy.toml`. The Google client secret is
 never needed or shipped.
 To add a sync target, implement `{ pull() → {file, rev}, push(file, rev) }` and throw `Conflict` when `rev` is stale.

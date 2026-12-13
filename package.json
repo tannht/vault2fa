@@ -44,7 +44,7 @@
     "test": "bun test",
     "cf:dev": "wrangler dev",
     "cf:deploy": "wrangler deploy",
-    "deploy": "node --env-file=.env scripts/build.mjs && npx wrangler deploy -c wrangler.deploy.toml"
+    "deploy": "node --env-file=app/.env scripts/build.mjs && npx wrangler deploy -c wrangler.deploy.toml"
   },
   "devDependencies": {
     "wrangler": "^4"
