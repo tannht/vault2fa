@@ -2,7 +2,7 @@
 // Screens: account list (home), "code without saving" (quick), plus sheets for add, scan, settings and passwords.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Alert, BackHandler, FlatList, I18nManager, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import Svg, { Circle, Path } from "react-native-svg";
 import { CameraView, useCameraPermissions } from "expo-camera";
@@ -18,6 +18,17 @@ const group = (code) => (code.length === 6 ? code.slice(0, 3) + " " + code.slice
 // TEMP debug for the iOS + button: shows in the terminal running `npx expo start`. Remove once fixed.
 const dbg = (...a) => __DEV__ && console.log("[v2fa]", ...a);
 const labelOf = (tk, label) => tk.issuer || label || tk.account || "••••" + tk.secret.slice(-3);
+
+// Insets applied as plain padding in JS. SafeAreaView pads natively on iOS, and under it the + button was
+// drawn about one notch higher than where it took taps.
+function SafeView({ bottom = true, style, children, ...rest }) {
+  const i = useSafeAreaInsets();
+  return (
+    <View style={[style, { paddingTop: i.top, paddingLeft: i.left, paddingRight: i.right, paddingBottom: bottom ? i.bottom : 0 }]} {...rest}>
+      {children}
+    </View>
+  );
+}
 
 function useNow() {
   const [now, setNow] = useState(Date.now());
@@ -122,7 +133,7 @@ function Main() {
   if (state.locked) return <Unlock onOpen={setState} />;
 
   return (
-    <SafeAreaView style={s.root} edges={["top", "left", "right"]}
+    <SafeView style={s.root} bottom={false}
       onTouchStart={(e) => dbg("touch at", Math.round(e.nativeEvent.pageX), Math.round(e.nativeEvent.pageY), "screen", screen, "sheet", sheet)}>
       <View style={s.topbar}>
         <Text style={s.brand}>Vault2FA</Text>
@@ -175,7 +186,7 @@ function Main() {
         pw.resolve(v);
         setPw(null);
       }} />
-    </SafeAreaView>
+    </SafeView>
   );
 }
 
@@ -196,7 +207,7 @@ function Unlock({ onOpen }) {
     }
   }
   return (
-    <SafeAreaView style={s.root}>
+    <SafeView style={s.root}>
       <ScrollView contentContainerStyle={s.empty} keyboardShouldPersistTaps="handled">
         <Text style={s.h2}>{t("unlock.title")}</Text>
         <Text style={s.label}>{t("pw.label")}</Text>
@@ -205,12 +216,13 @@ function Unlock({ onOpen }) {
         {!!err && <Text style={{ color: C.danger }}>{err}</Text>}
         <Button primary title={t("unlock.submit")} onPress={submit} disabled={busy} />
       </ScrollView>
-    </SafeAreaView>
+    </SafeView>
   );
 }
 
 function Home({ list, now, toast, onAdd, onQuick, onDelete }) {
   const codes = useCodes(list, now);
+  const insets = useSafeAreaInsets();
   if (!list.length)
     return (
       <ScrollView contentContainerStyle={s.empty}>
@@ -234,7 +246,7 @@ function Home({ list, now, toast, onAdd, onQuick, onDelete }) {
           <TokenRow name={x.issuer || x.account} sub={x.issuer ? x.account : ""} code={codes[x.id]} left={remaining(x.period, now)} period={x.period}
             onPress={() => codes[x.id] && copy(codes[x.id], toast, t("status.copied"))} onLongPress={() => onDelete(x)} />
         )} />
-      <Pressable style={s.fab} onPress={() => (dbg("+ onPress"), onAdd("add"))} accessibilityRole="button" accessibilityLabel={t("add.heading")}
+      <Pressable style={[s.fab, { bottom: 16 + insets.bottom }]} hitSlop={16} onPress={() => (dbg("+ onPress"), onAdd("add"))} accessibilityRole="button" accessibilityLabel={t("add.heading")}
         onPressIn={() => dbg("+ pressIn")} onPressOut={() => dbg("+ pressOut")}
         onLayout={(e) => {
           const { x, y, width, height } = e.nativeEvent.layout;
@@ -366,7 +378,7 @@ function ScanSheet({ visible, onClose, onToken }) {
   }
   return (
     <Overlay visible={visible} onClose={onClose} style={{ backgroundColor: C.bg }}>
-      <SafeAreaView style={[s.root, { padding: 16 }]}>
+      <SafeView style={s.root}><View style={{ flex: 1, padding: 16 }}>
         <Text style={s.h1}>{t("add.scan")}</Text>
         {!perm ? null : !perm.granted ? (
           <View style={{ gap: 12 }}>
@@ -384,7 +396,7 @@ function ScanSheet({ visible, onClose, onToken }) {
         {!!err && <Text style={[s.center, { color: C.danger, marginTop: 8 }]}>{err}</Text>}
         <View style={{ flex: 1 }} />
         <Button title={t("app.close")} onPress={onClose} />
-      </SafeAreaView>
+      </View></SafeView>
     </Overlay>
   );
 }
