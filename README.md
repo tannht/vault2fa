@@ -19,9 +19,9 @@ get a code. Optionally keep an **end-to-end encrypted vault** synced through Goo
 ## Repository layout
 ```
 web/core/     the library (the only part published to npm, as "vault2fa"): otp, quick, vault, sync, errors + index.d.ts
-web/          reference PWA (one screen of accounts + code without saving; English default, also zh, es, hi, ar, fr, bn, pt, ru, id, vi), deployable as static files
+web/          the website's static files (privacy/terms pages, icons, manifest, CSP headers, SEO head, service worker) and the translations (web/i18n.js)
 worker/       sync API: Cloudflare Worker + D1 (also runs under Bun via server.js); not in the npm package
-app/          phone app (Expo / React Native, runs in Expo Go): accounts, QR scan, code without saving, backup files
+app/          the app (Expo / React Native) for iPhone, Android and the website: accounts, QR scan, code without saving, Drive backup, password lock
 test/         bun test: RFC 6238 vectors, crypto, merge, sync, Drive (fake API), server
 ```
 
@@ -84,11 +84,11 @@ Details, threat model and how to report a vulnerability: [SECURITY.md](SECURITY.
 ## Development
 ```bash
 bun test          # unit + integration tests
-bun start         # http://localhost:8787
+bun start         # http://localhost:8787 (serves dist/: build it first with node scripts/build.mjs)
 npx wrangler dev  # same app on the Workers runtime
 ```
 To add a language, copy the `en` block in `web/i18n.js`. A test checks that every language has every key and the same {placeholders}; add RTL languages to `RTL`.
-`npm run deploy` builds `dist/` from `web/` plus the settings in `.env` (copy `.env.example`: Google client ID, optional
+`npm run deploy` builds `dist/` (the app's web export plus `web/`) with the settings in `.env` (copy `.env.example`: Google client ID, optional
 Google Tag Manager ID, sync URL), then deploys with the git-ignored `wrangler.deploy.toml`. The Google client secret is
 never needed or shipped. Without a build step, edit `web/config.js` and `wrangler.toml` instead.
 To add a sync target, implement `{ pull() → {file, rev}, push(file, rev) }` and throw `Conflict` when `rev` is stale.

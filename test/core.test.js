@@ -193,7 +193,7 @@ test("driveProvider: create, update, conflict detection, token refresh on 401", 
 });
 
 // ---------------- sync server (same handler as the Cloudflare Worker) ----------------
-const { server } = createServer({ dbPath: ":memory:", port: 0, createLimit: 3 });
+const { server } = createServer({ root: "web", dbPath: ":memory:", port: 0, createLimit: 3 });
 afterAll(() => server.stop(true));
 const base = () => server.url.origin;
 
@@ -227,8 +227,9 @@ test("server: auth, validation, CORS, rate limit, static safety", async () => {
   expect((await fetch(base() + "/api/vaults", { method: "POST" })).status).toBe(429);
 
   for (const p of ["/%2e%2e/server.js", "/..%2fpackage.json", "/_headers"]) expect((await fetch(base() + p)).status).toBe(404);
-  const page = await fetch(base() + "/");
-  expect(page.headers.get("content-security-policy")).toContain("script-src 'self' https://accounts.google.com/gsi/client");
+  const page = await fetch(base() + "/privacy.html");
+  expect(page.status).toBe(200);
+  expect(page.headers.get("content-security-policy")).toContain("script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com/gsi/client");
   expect((await fetch(base() + "/core/sync.js")).status).toBe(200);
 });
 

@@ -1191,33 +1191,4 @@ const STRINGS = {
 };
 
 export const LANGS = { en: "English", zh: "中文", es: "Español", hi: "हिन्दी", ar: "العربية", fr: "Français", bn: "বাংলা", pt: "Português", ru: "Русский", id: "Bahasa Indonesia", vi: "Tiếng Việt" };
-const RTL = new Set(["ar"]);
 export const DICTIONARIES = STRINGS;
-
-const pick = (l) => (l && STRINGS[l.slice(0, 2).toLowerCase()] ? l.slice(0, 2).toLowerCase() : null);
-const browser = typeof location !== "undefined"; // also importable from tests / server code
-// English unless the user picked a language (?lang= or the language menu)
-export let lang = (browser && (pick(new URLSearchParams(location.search).get("lang")) || pick(localStorage.getItem("lang")))) || "en";
-
-export function t(key, vars = {}) {
-  const s = STRINGS[lang][key] ?? STRINGS.en[key] ?? key;
-  return s.replace(/\{(\w+)\}/g, (_, k) => vars[k] ?? "");
-}
-
-// Human message for any error: core OtpError codes are translated, everything else passes through.
-export const errText = (e) => (e?.code ? t("err." + e.code) : e?.message || String(e));
-
-export function setLang(l) {
-  lang = STRINGS[l] ? l : "en";
-  localStorage.setItem("lang", lang);
-  applyI18n();
-}
-
-// data-i18n="key" -> textContent, data-i18n-placeholder -> placeholder, data-i18n-aria -> aria-label
-export function applyI18n(root = document) {
-  document.documentElement.lang = lang;
-  document.documentElement.dir = RTL.has(lang) ? "rtl" : "ltr";
-  root.querySelectorAll("[data-i18n]").forEach((el) => (el.textContent = t(el.dataset.i18n)));
-  root.querySelectorAll("[data-i18n-placeholder]").forEach((el) => (el.placeholder = t(el.dataset.i18nPlaceholder)));
-  root.querySelectorAll("[data-i18n-aria]").forEach((el) => (el.setAttribute("aria-label", t(el.dataset.i18nAria)), (el.title = t(el.dataset.i18nAria))));
-}

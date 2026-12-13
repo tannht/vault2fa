@@ -90,7 +90,7 @@ vault = await syncVault(cloudflareProvider(cfg), session, vault);
 vault = await syncVault(driveProvider(async (force) => getGoogleToken(force)), session, vault);
 ```
 `syncVault` handles pull → merge → push → retry on conflict. If a device that already has a vault connects to a target
-holding a different vault, call `joinRemote(provider, session, vault, askPassword)` first (see `connect()` in `web/app.js`).
+holding a different vault, call `joinRemote(provider, session, vault, askPassword)` first (see `connectTarget()` in `app/App.js`).
 
 The sync API is not part of the npm package. To run it in your own stack, copy `worker/index.js` from the repository:
 its `handleApi(req, { db })` takes any D1-compatible database (`prepare().bind().first()/run()`).

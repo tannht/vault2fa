@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { handleApi } from "./worker/index.js";
 
 const WEB = join(import.meta.dir, "web");
+const SITE = join(import.meta.dir, "dist"); // the built website: npm run deploy, or node scripts/build.mjs
 
 // Minimal D1 shim over bun:sqlite: prepare(sql).bind(...).first() / .run()
 const d1 = (db) => ({
@@ -20,7 +21,7 @@ const STATIC_HEADERS = Object.fromEntries(
   readFileSync(join(WEB, "_headers"), "utf8").split("\n").filter((l) => /^\s+\S+:/.test(l)).map((l) => l.trim().split(/:\s*(.*)/s).slice(0, 2)),
 );
 
-export function createServer({ dbPath = "data.sqlite", port = 8787, hostname, createLimit = 5, trustProxy = process.env.TRUST_PROXY === "1" } = {}) {
+export function createServer({ root = SITE, dbPath = "data.sqlite", port = 8787, hostname, createLimit = 5, trustProxy = process.env.TRUST_PROXY === "1" } = {}) {
   const sqlite = new Database(dbPath, { create: true });
   sqlite.run("PRAGMA journal_mode = WAL");
   const db = d1(sqlite);
@@ -48,11 +49,11 @@ export function createServer({ dbPath = "data.sqlite", port = 8787, hostname, cr
       }
       let full;
       try {
-        full = resolve(WEB, "." + decodeURIComponent(url.pathname === "/" ? "/index.html" : url.pathname));
+        full = resolve(root, "." + decodeURIComponent(url.pathname === "/" ? "/index.html" : url.pathname));
       } catch {
         return new Response("Bad request", { status: 400 });
       }
-      if (!full.startsWith(resolve(WEB) + sep) || full.endsWith(sep + "_headers")) return new Response("Not found", { status: 404 });
+      if (!full.startsWith(resolve(root) + sep) || full.endsWith(sep + "_headers")) return new Response("Not found", { status: 404 });
       const file = Bun.file(full);
       if (!(await file.exists())) return new Response("Not found", { status: 404 });
       return new Response(file, { headers: STATIC_HEADERS });
