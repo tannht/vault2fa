@@ -11,6 +11,7 @@ import { base32Decode, totp, remaining, parseLines, quickCodes, formatResults, c
 import { t, errText, isRTL, lang, LANGS, setLang } from "./src/i18n";
 import { loadVault, unlockVault, eraseVault, appLockSupported, turnOnAppLock, turnOffAppLock, bioAvailable, bioNeedsBuild, bioEnabled, enableBio, disableBio, refreshBio, unlockWithBio, saveVault, accounts, withTokens, withoutToken, parseInput, exportBackup, readBackup, requirePassword, dropPassword, keepBackupSession, readSetting, writeSetting } from "./src/vault";
 import { providerFor, SYNC_KEY } from "./src/sync";
+import { expo as appInfo } from "./app.json"; // the version a release is tagged with (vault2fa-vX.Y.Z)
 import { driveAvailable, googleToken, forgetGoogle } from "./src/google";
 
 I18nManager.allowRTL(isRTL);
@@ -807,6 +808,9 @@ function Footer({ onLang }) {
       </Text>
       <Text style={s.footText}>
         {t("footer.linked")}: <Link url="https://blinky.io.vn/">Blinky</Link> · <Link url="https://aurion.io.vn/">Aurion</Link>
+      </Text>
+      <Text style={s.footText}>
+        <Link url={`https://github.com/tannht/vault2fa/releases/tag/vault2fa-v${appInfo.version}`}>vault2fa-v{appInfo.version}</Link>
       </Text>
     </View>
   );
