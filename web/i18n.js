@@ -105,6 +105,7 @@ const STRINGS = {
     "confirm.backupOff": "Turn off backup on this device? The copy in Google Drive is kept.",
     "empty.textNoScan": "When a website shows a setup key to turn on two-factor authentication, enter it here.",
     "status.noStorage": "This browser can't keep your codes. They will be lost when you close the page.",
+    "footer.linked": "Linked tools",
   },
   vi: {
     "footer.privacy": "Chính sách quyền riêng tư",
@@ -211,6 +212,7 @@ const STRINGS = {
     "confirm.backupOff": "Tắt sao lưu trên thiết bị này? Bản trên Google Drive vẫn được giữ.",
     "empty.textNoScan": "Khi một trang web hiện mã thiết lập để bật xác thực hai lớp, hãy nhập mã đó tại đây.",
     "status.noStorage": "Trình duyệt này không lưu được mã. Mã sẽ mất khi bạn đóng trang.",
+    "footer.linked": "Công cụ liên kết",
   },
   zh: {
     "footer.privacy": "隐私政策",
@@ -317,6 +319,7 @@ const STRINGS = {
     "confirm.backupOff": "在此设备上关闭备份？Google 云端硬盘中的副本会保留。",
     "empty.textNoScan": "网站显示用于开启两步验证的设置密钥时，在这里输入。",
     "status.noStorage": "此浏览器无法保存你的验证码。关闭页面后它们将丢失。",
+    "footer.linked": "相关工具",
   },
   es: {
     "footer.privacy": "Política de privacidad",
@@ -423,6 +426,7 @@ const STRINGS = {
     "confirm.backupOff": "¿Desactivar la copia de seguridad en este dispositivo? La copia de Google Drive se conserva.",
     "empty.textNoScan": "Cuando un sitio web muestre una clave de configuración para activar la verificación en dos pasos, introdúcela aquí.",
     "status.noStorage": "Este navegador no puede guardar tus códigos. Se perderán al cerrar la página.",
+    "footer.linked": "Herramientas relacionadas",
   },
   hi: {
     "footer.privacy": "गोपनीयता नीति",
@@ -529,6 +533,7 @@ const STRINGS = {
     "confirm.backupOff": "इस डिवाइस पर बैकअप बंद करें? Google Drive की कॉपी बनी रहेगी।",
     "empty.textNoScan": "जब कोई वेबसाइट दो-चरणीय सत्यापन चालू करने के लिए सेटअप कुंजी दिखाए, तो उसे यहाँ दर्ज करें।",
     "status.noStorage": "यह ब्राउज़र आपके कोड नहीं रख सकता। पेज बंद करने पर वे खो जाएँगे।",
+    "footer.linked": "संबंधित टूल",
   },
   ar: {
     "footer.privacy": "سياسة الخصوصية",
@@ -635,6 +640,7 @@ const STRINGS = {
     "confirm.backupOff": "إيقاف النسخ الاحتياطي على هذا الجهاز؟ ستبقى النسخة الموجودة في Google Drive.",
     "empty.textNoScan": "عندما يعرض موقع مفتاح إعداد لتفعيل المصادقة الثنائية، أدخله هنا.",
     "status.noStorage": "لا يستطيع هذا المتصفح حفظ رموزك. ستضيع عند إغلاق الصفحة.",
+    "footer.linked": "أدوات مرتبطة",
   },
   fr: {
     "footer.privacy": "Politique de confidentialité",
@@ -741,6 +747,7 @@ const STRINGS = {
     "confirm.backupOff": "Désactiver la sauvegarde sur cet appareil ? La copie sur Google Drive est conservée.",
     "empty.textNoScan": "Quand un site affiche une clé de configuration pour activer la double authentification, saisissez-la ici.",
     "status.noStorage": "Ce navigateur ne peut pas conserver vos codes. Ils seront perdus à la fermeture de la page.",
+    "footer.linked": "Outils liés",
   },
   bn: {
     "footer.privacy": "গোপনীয়তা নীতি",
@@ -847,6 +854,7 @@ const STRINGS = {
     "confirm.backupOff": "এই ডিভাইসে ব্যাকআপ বন্ধ করবেন? Google Drive-এর কপি থেকে যাবে।",
     "empty.textNoScan": "কোনো ওয়েবসাইট টু-ফ্যাক্টর অথেনটিকেশন চালু করতে সেটআপ কী দেখালে, এখানে লিখুন।",
     "status.noStorage": "এই ব্রাউজার আপনার কোড রাখতে পারে না। পেজ বন্ধ করলে সেগুলো হারিয়ে যাবে।",
+    "footer.linked": "সম্পর্কিত টুল",
   },
   pt: {
     "footer.privacy": "Política de privacidade",
@@ -953,6 +961,7 @@ const STRINGS = {
     "confirm.backupOff": "Desativar o backup neste dispositivo? A cópia no Google Drive é mantida.",
     "empty.textNoScan": "Quando um site mostrar uma chave de configuração para ativar a verificação em duas etapas, digite-a aqui.",
     "status.noStorage": "Este navegador não consegue guardar seus códigos. Eles serão perdidos ao fechar a página.",
+    "footer.linked": "Ferramentas relacionadas",
   },
   ru: {
     "footer.privacy": "Политика конфиденциальности",
@@ -1059,6 +1068,7 @@ const STRINGS = {
     "confirm.backupOff": "Отключить резервное копирование на этом устройстве? Копия в Google Диске сохранится.",
     "empty.textNoScan": "Когда сайт покажет ключ настройки для включения двухфакторной аутентификации, введите его здесь.",
     "status.noStorage": "Этот браузер не может хранить ваши коды. Они пропадут после закрытия страницы.",
+    "footer.linked": "Связанные инструменты",
   },
   id: {
     "footer.privacy": "Kebijakan privasi",
@@ -1165,6 +1175,7 @@ const STRINGS = {
     "confirm.backupOff": "Matikan cadangan di perangkat ini? Salinan di Google Drive tetap disimpan.",
     "empty.textNoScan": "Saat situs web menampilkan kunci penyiapan untuk mengaktifkan autentikasi dua faktor, masukkan di sini.",
     "status.noStorage": "Browser ini tidak dapat menyimpan kode Anda. Kode akan hilang saat halaman ditutup.",
+    "footer.linked": "Alat terkait",
   },
 };
 
