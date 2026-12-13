@@ -30,6 +30,11 @@ export async function createDeviceKey() {
 }
 
 // the backup-password session (a non-extractable key), so backups don't ask for the password on every visit
+// shortcut: no biometric unlock on the web (it would need a passkey with the WebAuthn PRF extension).
+export const bioAvailable = () => false;
+export const saveBioKey = async () => {};
+export const loadBioKey = async () => null;
+export const deleteBioKey = async () => {};
 export const loadBackup = () => keyGet("backup").catch(() => null);
 export const saveBackup = (s) => (s ? keyPut("backup", s) : keyDel("backup")).catch(() => {});
 

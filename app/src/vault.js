@@ -42,6 +42,35 @@ export async function unlockVault(password) {
   return { session, vault: data, backup: session };
 }
 
+// Face ID / fingerprint for "Require password": the same password-derived key, kept behind biometrics.
+const BIO_SETTING = "vault2fa:bio";
+export const bioAvailable = () => store.bioAvailable();
+export const bioEnabled = async () => store.bioAvailable() && (await store.getItem(BIO_SETTING).catch(() => null)) === "1";
+export async function enableBio(session, prompt) {
+  await store.saveBioKey(session.key, prompt);
+  await store.setItem(BIO_SETTING, "1");
+}
+export async function disableBio() {
+  await store.deleteBioKey();
+  await store.setItem(BIO_SETTING, null);
+}
+// keep the stored key in step when the password key changes (or after the OS dropped it); no prompt on iOS
+export async function refreshBio(session, prompt) {
+  if (await bioEnabled()) await store.saveBioKey(session.key, prompt).catch(() => {});
+}
+// null if the prompt was cancelled or the key is gone: then the password is asked
+export async function unlockWithBio(prompt) {
+  const key = await store.loadBioKey(prompt).catch(() => null);
+  const file = await store.readVault();
+  if (!key || !file) return null;
+  const session = { key, kdf: kdfOf(file) };
+  try {
+    return { session, vault: await open(session, file), backup: session };
+  } catch {
+    return null; // sealed with another password since: the stored key is stale
+  }
+}
+
 // Forgotten password: nobody can recover it (end-to-end encryption), so the only way forward is to start over on this
 // device. The locked copy is kept aside (never overwritten) in case the password comes back; the Drive backup is left as is.
 export async function eraseVault() {
@@ -51,6 +80,7 @@ export async function eraseVault() {
   await store.saveBackup(null);
   await store.setItem("vault2fa:sync", null);
   await store.deleteDeviceKey().catch(() => {});
+  await disableBio();
   return loadVault();
 }
 

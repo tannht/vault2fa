@@ -20,6 +20,11 @@ const APP = {
     "forgot.erase": "Erase this device and start over",
     "forgot.confirm": "Tap again to erase everything on this device",
     "forgot.keep": "Try again",
+    "bio.label": "Unlock with Face ID or fingerprint",
+    "bio.help": "Your password still opens the app, and is asked again if the faces or fingerprints on this device change.",
+    "bio.use": "Use Face ID or fingerprint",
+    "bio.prompt": "Unlock Vault2FA",
+    "bio.on": "Face ID or fingerprint now unlocks the app",
   },
   vi: {
     "app.scanHint": "Hướng camera vào mã QR",
@@ -35,6 +40,11 @@ const APP = {
     "forgot.erase": "Xoá dữ liệu trên máy này và bắt đầu lại",
     "forgot.confirm": "Chạm lần nữa để xoá hết dữ liệu trên máy này",
     "forgot.keep": "Thử lại mật khẩu",
+    "bio.label": "Mở khoá bằng Face ID hoặc vân tay",
+    "bio.help": "Mật khẩu vẫn mở được app, và sẽ được hỏi lại nếu khuôn mặt hoặc vân tay trên máy này thay đổi.",
+    "bio.use": "Dùng Face ID hoặc vân tay",
+    "bio.prompt": "Mở khoá Vault2FA",
+    "bio.on": "Đã bật mở khoá bằng Face ID hoặc vân tay",
   },
 };
 

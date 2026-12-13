@@ -3,6 +3,7 @@ import * as SecureStore from "expo-secure-store";
 import * as Sharing from "expo-sharing";
 import * as DocumentPicker from "expo-document-picker";
 import { File, Paths } from "expo-file-system";
+import { rawKeyBytes } from "./subtle";
 
 const KEY = "vault2fa.device";
 const KEY_OPTS = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
@@ -23,6 +24,28 @@ export async function createDeviceKey() {
   await SecureStore.setItemAsync(KEY, raw, KEY_OPTS);
   return { key: await importKey(raw), saved: true };
 }
+
+// Biometric unlock: the password-derived key, readable only after Face ID / fingerprint. The OS deletes access to it
+// when the enrolled faces or fingerprints change; the password then opens the app again.
+const BIO = "vault2fa.bio";
+const BIO_OPTS = (prompt) => ({ ...KEY_OPTS, requireAuthentication: true, authenticationPrompt: prompt });
+export const bioAvailable = () => {
+  try {
+    return SecureStore.canUseBiometricAuthentication();
+  } catch {
+    return false;
+  }
+};
+export async function saveBioKey(key, prompt) {
+  const raw = rawKeyBytes(key);
+  if (!raw) throw new Error("biometric unlock is not available here");
+  await SecureStore.setItemAsync(BIO, b64(raw), BIO_OPTS(prompt));
+}
+export async function loadBioKey(prompt) {
+  const raw = await SecureStore.getItemAsync(BIO, BIO_OPTS(prompt));
+  return raw ? importKey(raw) : null;
+}
+export const deleteBioKey = () => SecureStore.deleteItemAsync(BIO, KEY_OPTS).catch(() => {});
 
 // shortcut: the backup-password session isn't kept on phones (asked again after a restart); keep it in the keychain if that gets annoying.
 export const loadBackup = async () => null;

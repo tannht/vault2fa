@@ -10,7 +10,9 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "vn.io.vault2fa",
-      "config": { "usesNonExemptEncryption": false }
+      "config": {
+        "usesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "vn.io.vault2fa",
@@ -28,15 +30,29 @@
       "themeColor": "#0f172a"
     },
     "plugins": [
-      "expo-secure-store",
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": "Vault2FA uses Face ID to unlock your two-factor codes."
+        }
+      ],
       "expo-sharing",
       "expo-localization",
-      ["expo-camera", { "cameraPermission": "Vault2FA uses the camera to scan two-factor authentication QR codes.", "recordAudioAndroid": false }],
-      ["expo-splash-screen", {
-        "image": "./assets/splash-icon.png",
-        "imageWidth": 160,
-        "backgroundColor": "#0f172a"
-      }]
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Vault2FA uses the camera to scan two-factor authentication QR codes.",
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "imageWidth": 160,
+          "backgroundColor": "#0f172a"
+        }
+      ]
     ]
   }
 }

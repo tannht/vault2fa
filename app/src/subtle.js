@@ -28,6 +28,10 @@ function rawOf(key, usage) {
   return raw;
 }
 
+// Biometric unlock keeps the password-derived vault key in the keychain behind Face ID / fingerprint, so it needs the
+// bytes; nothing else may read them. null when the key didn't come from this module (a native crypto.subtle).
+export const rawKeyBytes = (key) => secrets.get(key) ?? null;
+
 export const subtle = {
   async importKey(format, data, alg, _extractable, usages) {
     if (format !== "raw") throw new DOMException("Only raw keys", "NotSupportedError");
