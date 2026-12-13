@@ -2,22 +2,147 @@
 import {
   base32Decode, totp, remaining, parseOtpauth, validateToken, parseLines, quickCodes, formatResults,
   createVault, unlockFile, seal, open, merge, emptyVault,
-  OtpError, syncVault, joinRemote, cloudflareProvider, createCloudflareVault, driveProvider, pairingCode, parsePairingCode,
+  OtpError, syncVault, cloudflareProvider, createCloudflareVault, driveProvider, pairingCode, parsePairingCode,
 } from "./core/index.js";
 import { t, errText, applyI18n, setLang, lang, LANGS } from "./i18n.js";
 import config from "./config.js";
 
 const $ = (s) => document.querySelector(s);
 const AUTO_LOCK_MS = 5 * 60_000;
-const FILE_KEY = "vault2fa:file"; // encrypted vault file (same format as on Drive / Cloudflare / export)
+const FILE_KEY = "vault2fa:file"; // encrypted copy of the accounts on this device
 const SYNC_KEY = "vault2fa:sync"; // { type: "drive" } | { type: "cloudflare", url, id, token }
-let session = null; // { key, kdf } — memory only
+const NUDGE_KEY = "vault2fa:nudge-off";
+const DEVICE_KDF = { alg: "DEVICE" }; // marks a file sealed with this device's random key (never leaves the device)
+
+// Two keys, one idea for the user ("backup password"):
+//  local  – seals the copy in localStorage: this device's random key, or the backup password when "Require password" is on
+//  backup – password session for Google Drive / sync server / backup files; null until the user creates a backup password
+let local = null;
+let backup = null;
 let vault = emptyVault();
-let pendingImport = []; // tokens from Quick codes waiting for the vault to be unlocked
+let lastSync = 0;
+const lockMode = () => !!local && local.kdf.alg !== "DEVICE";
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
 
-// ---------- language & tabs ----------
+// ---------- keys kept by the browser (IndexedDB stores CryptoKeys as non-extractable objects) ----------
+function idb(mode, fn) {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open("vault2fa", 1);
+    req.onupgradeneeded = () => req.result.createObjectStore("keys");
+    req.onerror = () => reject(req.error);
+    req.onsuccess = () => {
+      const tx = req.result.transaction("keys", mode);
+      const r = fn(tx.objectStore("keys"));
+      tx.oncomplete = () => (req.result.close(), resolve(r.result));
+      tx.onerror = () => reject(tx.error);
+    };
+  });
+}
+const keyGet = (k) => idb("readonly", (s) => s.get(k));
+const keyPut = (k, v) => idb("readwrite", (s) => s.put(v, k));
+const keyDel = (k) => idb("readwrite", (s) => s.delete(k));
+
+async function newDeviceKey() {
+  const key = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+  await keyPut("device", key);
+  return { key, kdf: DEVICE_KDF };
+}
+
+const saveLocal = async () => localStorage.setItem(FILE_KEY, await seal(local, vault));
+
+async function setBackup(s) {
+  backup = s;
+  if (lockMode()) local = s; // one password for everything when the app is locked
+  else await keyPut("backup", s);
+}
+
+// The backup password is asked for only when it is first needed (backup, export, app lock).
+async function ensureBackup() {
+  if (backup) return backup;
+  const s = await askPassword("new", (pw) => createVault(pw));
+  if (!s) throw new OtpError("JOIN_CANCELLED");
+  await setBackup(s);
+  return s;
+}
+
+// ---------- start ----------
+async function start() {
+  const file = localStorage.getItem(FILE_KEY);
+  let kdf = null;
+  try {
+    kdf = file && JSON.parse(file).kdf;
+  } catch {}
+  if (kdf && kdf.alg !== "DEVICE") return show("unlock"); // password-protected copy
+  const key = file && (await keyGet("device").catch(() => null));
+  if (key) {
+    try {
+      local = { key, kdf: DEVICE_KDF };
+      vault = await open(local, file);
+      backup = (await keyGet("backup").catch(() => null)) || null;
+      return enter();
+    } catch {}
+  }
+  if (file) {
+    // the browser dropped this device's key: keep the unreadable copy aside instead of overwriting it
+    localStorage.setItem(FILE_KEY + ":unreadable", file);
+    setStatus("#status", t("status.reset"), true);
+  }
+  local = await newDeviceKey();
+  vault = emptyVault();
+  await saveLocal();
+  enter();
+}
+
+function enter() {
+  show("home");
+  render();
+  sync();
+}
+
+$("#unlock").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const form = ev.target;
+  form.querySelector("button").disabled = true;
+  setStatus("#unlock-status", t("status.busy"));
+  try {
+    const r = await unlockFile(localStorage.getItem(FILE_KEY), form.password.value);
+    local = backup = r.session;
+    vault = r.data;
+    form.reset();
+    setStatus("#unlock-status", "");
+    show("home");
+    render();
+    sync(undefined, true); // still inside the tap, so Google may sign in
+  } catch (e) {
+    setStatus("#unlock-status", errText(e), true);
+  } finally {
+    form.querySelector("button").disabled = false;
+  }
+});
+
+function lock() {
+  local = backup = null;
+  gToken = null;
+  vault = emptyVault();
+  keyCache.clear();
+  $("#tokens").replaceChildren();
+  stopScan();
+  $("#settings-dialog").close();
+  show("unlock");
+}
+
+// suspended mobile PWAs run no timers, so compare timestamps on resume instead
+let hiddenAt = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) return (hiddenAt = Date.now());
+  if (hiddenAt && Date.now() - hiddenAt > AUTO_LOCK_MS) {
+    if (lockMode()) lock();
+    clearQuick(); // pasted keys don't linger either
+  }
+});
+
+// ---------- language ----------
 $("#lang").replaceChildren(...Object.entries(LANGS).map(([v, label]) => Object.assign(document.createElement("option"), { value: v, textContent: label, selected: v === lang })));
 $("#lang").addEventListener("change", (e) => {
   setLang(e.target.value);
@@ -25,272 +150,13 @@ $("#lang").addEventListener("change", (e) => {
   render();
 });
 applyI18n();
+const canScan = "BarcodeDetector" in window; // shortcut: no BarcodeDetector on iOS Safari/Firefox; users type the key there
 document.querySelectorAll("[data-needs-drive]").forEach((el) => (el.hidden = !config.googleClientId));
-// Cloudflare/self-hosted sync only shows when the operator runs a sync server (config.syncUrl)
-document.querySelectorAll("[data-needs-cf]").forEach((el) => (el.hidden = !config.syncUrl));
-$("#restore-form").hidden = !config.googleClientId && !config.syncUrl; // nothing to restore from
+document.querySelectorAll("[data-needs-scan]").forEach((el) => (el.hidden = !canScan));
 
-function showTab(name) {
-  for (const tab of ["quick", "vault"]) {
-    $("#" + tab).hidden = tab !== name;
-    $("#tab-" + tab).setAttribute("aria-selected", String(tab === name));
-  }
-  history.replaceState(null, "", name === "vault" ? "#vault" : location.pathname + location.search);
-}
-$("#tab-quick").addEventListener("click", () => showTab("quick"));
-$("#tab-vault").addEventListener("click", () => showTab("vault"));
-
-// ---------- quick codes (nothing stored, nothing sent) ----------
-let quickEntries = [];
-// never show (or store as a name) a meaningful part of a secret: the last 3 characters are enough to tell keys apart
-const mask = (s) => `••••${s.slice(-3)}`;
-
-$("#quick-input").addEventListener("input", () => {
-  quickEntries = parseLines($("#quick-input").value);
-  renderQuick();
-});
-
-function renderQuick() {
-  $("#quick-empty").hidden = quickEntries.length > 0;
-  $("#quick-results").replaceChildren(
-    ...quickEntries.map((e) => {
-      const li = document.createElement("li");
-      if (e.error) {
-        li.className = "invalid";
-        li.innerHTML = `<span class="meta"><strong></strong><small class="error"></small></span>`;
-        // first field only: never echo a password from "email|password|secret" lines
-        const first = e.line.split("|")[0];
-        li.querySelector("strong").textContent = first.length > 40 ? first.slice(0, 40) + "…" : first;
-        li.querySelector("small").textContent = errText(e.error);
-        return li;
-      }
-      li.innerHTML = `<button class="token"><span class="meta"><strong></strong><small></small></span><span class="code">······</span><span class="ring" aria-hidden="true"></span></button>`;
-      li.querySelector(".token").setAttribute("aria-label", t("token.copy"));
-      li.querySelector("strong").textContent = e.label || mask(e.token.secret);
-      li.querySelector("small").textContent = e.label ? mask(e.token.secret) : "";
-      return li;
-    }),
-  );
-  tickQuick();
-}
-
-async function tickQuick() {
-  if ($("#quick").hidden || !quickEntries.length) return;
-  const results = await quickCodes(quickEntries);
-  [...$("#quick-results").children].forEach((li, i) => {
-    const r = results[i];
-    if (r?.code) paintCode(li, r.code, r.remaining, r.token.period, r.token.digits);
-  });
-}
-
-$("#quick-results").addEventListener("click", async (ev) => {
-  const li = ev.target.closest("li");
-  if (!li?.dataset.code) return;
-  await copy(li.dataset.code, "#quick-status", t("status.copied"));
-});
-
-$("#quick-copy").addEventListener("click", async () => {
-  const results = await quickCodes(quickEntries);
-  const n = results.filter((r) => r.code).length;
-  if (n) await copy(formatResults(results), "#quick-status", t("quick.copiedAll", { n }));
-});
-
-$("#quick-clear").addEventListener("click", () => {
-  $("#quick-input").value = "";
-  quickEntries = [];
-  renderQuick();
-  setStatus("#quick-status", "");
-});
-
-$("#quick-save").addEventListener("click", async () => {
-  const tokens = quickEntries.filter((e) => !e.error).map((e) => ({ ...e.token, issuer: e.token.issuer || mask(e.token.secret) }));
-  if (!tokens.length) return;
-  if (session) return addTokens(tokens);
-  pendingImport = tokens;
-  showTab("vault");
-  setStatus(localStorage.getItem(FILE_KEY) ? "#unlock-status" : "#welcome-status", t("quick.needVault", { n: tokens.length }));
-});
-
-async function addTokens(tokens) {
-  const have = new Set(Object.values(vault.tokens).filter((x) => !x.deleted).map((x) => x.secret));
-  const fresh = tokens.filter((x) => !have.has(x.secret));
-  await mutate((all) => fresh.forEach((x) => { const id = crypto.randomUUID(); all[id] = { ...x, id, updatedAt: Date.now() }; }));
-  showTab("vault");
-  setStatus("#sync-status", t("quick.saved", { n: fresh.length }));
-}
-
-// ---------- storage & sync ----------
-const syncCfg = () => JSON.parse(localStorage.getItem(SYNC_KEY) || "null");
-const saveLocal = async () => localStorage.setItem(FILE_KEY, await seal(session, vault));
-
-// interactive = triggered by a tap, so a Google sign-in popup is allowed
-function providerFor(cfg, interactive = false) {
-  if (cfg?.type === "cloudflare") return cloudflareProvider(cfg);
-  if (cfg?.type === "drive") return driveProvider((force) => googleToken(force, interactive));
-  return null;
-}
-
-let syncQueue = Promise.resolve();
-function sync(cfg = syncCfg(), interactive = false) {
-  // serialize syncs; merge the result into the *current* vault so edits made while syncing aren't dropped
-  return (syncQueue = syncQueue.then(async () => {
-    const provider = providerFor(cfg, interactive);
-    if (!provider || !session) return setStatus("#sync-status", t("status.localOnly"));
-    setStatus("#sync-status", t("status.syncing"));
-    $("#quick-sync").classList.add("spin");
-    const started = session;
-    try {
-      const synced = await syncVault(provider, started, vault);
-      if (session !== started) return false; // locked or switched vault meanwhile: drop the result
-      vault = merge(vault, synced);
-      await saveLocal();
-      render();
-      setStatus("#sync-status", t("status.synced", { time: new Date().toLocaleTimeString(lang) }));
-      return true;
-    } catch (e) {
-      // the target holds another vault (other password/device): say how to join it instead of a bare decrypt error
-      if (e?.code === "DECRYPT_FAILED") return setStatus("#sync-status", t("status.otherVault"), true), false;
-      setStatus("#sync-status", t("status.syncFailed", { msg: errText(e) }), true);
-      return false;
-    } finally {
-      $("#quick-sync").classList.remove("spin");
-    }
-  }));
-}
-
-async function mutate(fn) {
-  fn(vault.tokens);
-  await saveLocal();
-  render();
-  sync();
-}
-
-// ---------- Google Drive auth (Google Identity Services token flow, scope drive.appdata only) ----------
-let gToken = null;
-const loadGis = () =>
-  window.google?.accounts?.oauth2
-    ? Promise.resolve()
-    : new Promise((res, rej) => document.head.append(Object.assign(document.createElement("script"), { src: "https://accounts.google.com/gsi/client", onload: res, onerror: () => rej(new Error(t("status.googleLoad"))) })));
-
-// The access token lives in memory only (~1h, cleared on lock). Getting a new one opens a Google popup, which browsers
-// allow only right after a tap — so background syncs never prompt; they ask the user to tap "Sync now" instead.
-async function googleToken(force = false, interactive = false) {
-  if (!force && gToken && gToken.exp > Date.now()) return gToken.value;
-  if (!interactive) throw new Error(t("status.googleTap"));
-  await loadGis();
-  return new Promise((resolve, reject) => {
-    google.accounts.oauth2
-      .initTokenClient({
-        client_id: config.googleClientId,
-        scope: "https://www.googleapis.com/auth/drive.appdata",
-        callback: (r) => {
-          if (r.error) return reject(new Error(r.error_description || r.error));
-          gToken = { value: r.access_token, exp: Date.now() + (r.expires_in - 60) * 1000 };
-          resolve(r.access_token);
-        },
-        error_callback: (e) => reject(new Error("Google: " + (e.message || e.type))),
-      })
-      .requestAccessToken({ prompt: "" });
-  });
-}
-if (config.googleClientId) loadGis().catch(() => {}); // preload so the sign-in popup opens within the user's tap
-
-// ---------- create / restore / unlock / lock ----------
-async function busy(form, statusSel, fn) {
-  const btns = form.querySelectorAll("button");
-  btns.forEach((b) => (b.disabled = true));
-  setStatus(statusSel, t("status.busy"));
-  try {
-    await fn();
-    form.reset();
-    setStatus(statusSel, "");
-  } catch (e) {
-    setStatus(statusSel, errText(e), true);
-  } finally {
-    btns.forEach((b) => (b.disabled = false));
-  }
-}
-
-$("#create-form").addEventListener("submit", (ev) => {
-  ev.preventDefault();
-  const f = new FormData(ev.target);
-  busy(ev.target, "#welcome-status", async () => {
-    if (f.get("password") !== f.get("confirm")) throw new Error(t("status.mismatch"));
-    session = await createVault(f.get("password"));
-    vault = emptyVault();
-    await enterApp();
-  });
-});
-
-$("#restore-form").addEventListener("submit", (ev) => {
-  ev.preventDefault();
-  const f = new FormData(ev.target);
-  const source = ev.submitter?.value;
-  busy(ev.target, "#welcome-status", async () => {
-    const cfg = source === "drive" ? { type: "drive" } : trustedPairing(f.get("code") || "");
-    const remote = await providerFor(cfg, true).pull();
-    if (!remote.file) throw new Error(t("status.nothingThere"));
-    ({ session, data: vault } = await unlockFile(remote.file, f.get("password")));
-    localStorage.setItem(SYNC_KEY, JSON.stringify(cfg));
-    await enterApp();
-  });
-});
-
-$("#unlock-form").addEventListener("submit", (ev) => {
-  ev.preventDefault();
-  const f = new FormData(ev.target);
-  busy(ev.target, "#unlock-status", async () => {
-    ({ session, data: vault } = await unlockFile(localStorage.getItem(FILE_KEY), f.get("password")));
-    await enterApp();
-  });
-});
-
-async function enterApp() {
-  await saveLocal();
-  show("app");
-  render();
-  sync(undefined, true); // still inside the unlock tap, so Drive may sign in
-  if (pendingImport.length) {
-    const tokens = pendingImport;
-    pendingImport = [];
-    await addTokens(tokens);
-  }
-}
-
-function lock() {
-  session = null;
-  gToken = null;
-  vault = emptyVault();
-  keyCache.clear();
-  $("#tokens").replaceChildren();
-  stopScan();
-  show("unlock");
-}
-$("#lock-btn").addEventListener("click", lock);
-// shortcuts in the vault header: same actions as the ⋯ menu items
-$("#quick-lock").addEventListener("click", lock);
-$("#quick-sync").addEventListener("click", () => $("#sync-btn").click());
-
-// suspended mobile PWAs run no timers, so compare timestamps on resume instead
-let hiddenAt = 0;
-document.addEventListener("visibilitychange", () => {
-  if (document.hidden) return (hiddenAt = Date.now());
-  if (hiddenAt && Date.now() - hiddenAt > AUTO_LOCK_MS) {
-    if (session) lock();
-    $("#quick-clear").click(); // pasted secrets don't linger either
-  }
-});
-
-// ---------- vault token list ----------
+// ---------- account list ----------
 const keyCache = new Map();
 const keyBytes = (secret) => keyCache.get(secret) ?? keyCache.set(secret, base32Decode(secret)).get(secret);
-
-function liveTokens() {
-  const q = $("#search").value.trim().toLowerCase();
-  return Object.values(vault.tokens)
-    .filter((x) => !x.deleted && usable(x) && (x.issuer + " " + x.account).toLowerCase().includes(q))
-    .sort((a, b) => (a.issuer || a.account).localeCompare(b.issuer || b.account));
-}
 
 // an entry from an import/sync that cannot produce a code is hidden instead of freezing every code
 function usable(x) {
@@ -301,11 +167,19 @@ function usable(x) {
     return false;
   }
 }
+const accounts = () => Object.values(vault.tokens).filter((x) => !x.deleted && usable(x));
 
 function render() {
-  if (!session) return;
-  const list = liveTokens();
-  $("#empty").hidden = list.length > 0;
+  if (!local) return;
+  const all = accounts();
+  const q = $("#search").value.trim().toLowerCase();
+  const list = all
+    .filter((x) => (x.issuer + " " + x.account).toLowerCase().includes(q))
+    .sort((a, b) => (a.issuer || a.account).localeCompare(b.issuer || b.account));
+  $("#search").hidden = all.length < 6;
+  $("#empty").hidden = all.length > 0;
+  $("#fab").hidden = all.length === 0;
+  $("#nudge").hidden = !all.length || !!syncCfg() || localStorage.getItem(NUDGE_KEY) === "1";
   $("#tokens").replaceChildren(
     ...list.map((x) => {
       const li = document.createElement("li");
@@ -313,17 +187,18 @@ function render() {
       li.innerHTML = `<button class="token"><span class="avatar" aria-hidden="true"></span><span class="meta"><strong></strong><small></small></span><span class="code">······</span><span class="ring" aria-hidden="true"></span></button><button class="del">✕</button>`;
       li.querySelector(".token").setAttribute("aria-label", t("token.copy"));
       li.querySelector(".del").setAttribute("aria-label", t("token.delete"));
-      li.querySelector(".avatar").textContent = (x.issuer || x.account || "?")[0].toUpperCase();
+      li.querySelector(".avatar").textContent = String(x.issuer || x.account || "?")[0].toUpperCase();
       li.querySelector("strong").textContent = x.issuer || x.account;
       li.querySelector("small").textContent = x.issuer ? x.account : "";
       return li;
     }),
   );
+  renderChip();
   tick();
 }
 
 async function tick() {
-  if (!session) return;
+  if (!local) return;
   const now = Date.now();
   for (const li of $("#tokens").children) {
     const x = vault.tokens[li.dataset.id];
@@ -351,142 +226,74 @@ $("#tokens").addEventListener("click", async (ev) => {
     if (!confirm(t("confirm.delete", { name: x.issuer || x.account }))) return;
     return mutate((all) => (all[x.id] = { id: x.id, deleted: true, updatedAt: Date.now() }));
   }
-  await copy(li.dataset.code, "#sync-status", t("status.copied"));
+  await copy(li.dataset.code, "#status", t("status.copied"));
 });
 
-// ---------- menu: sync providers, backup ----------
-$("#menu-btn").addEventListener("click", () => {
-  const cfg = syncCfg();
-  $("#pair-btn").hidden = cfg?.type !== "cloudflare";
-  $("#unsync-btn").hidden = !cfg;
-  // one sync target at a time: switching means "Turn off sync" first, so a device never silently leaves its group
-  $("#cf-btn").hidden = $("#join-btn").hidden = !!cfg || !config.syncUrl;
-  $("#drive-btn").hidden = !!cfg || !config.googleClientId;
-  $("#menu").hidden = !$("#menu").hidden;
-});
-$("#menu").addEventListener("click", () => ($("#menu").hidden = true));
-
-// A pairing code can point anywhere; joining uploads this device's tokens there. Only accept this host's own sync server.
-function trustedPairing(code) {
-  const cfg = parsePairingCode(code);
-  if (!config.syncUrl || cfg.url !== new URL(config.syncUrl, location.href).origin) throw new OtpError("INVALID_PAIRING_CODE");
-  return cfg;
-}
-
-async function connect(cfg) {
-  // the target may already hold another vault (e.g. created on another device): join it, keeping this device's tokens
-  ({ session, vault } = await joinRemote(providerFor(cfg, true), session, vault, () => prompt(t("prompt.joinPassword"))));
+async function mutate(fn) {
+  fn(vault.tokens);
   await saveLocal();
   render();
-  // only remember the provider once a first sync succeeded
-  if (await sync(cfg, true)) localStorage.setItem(SYNC_KEY, JSON.stringify(cfg));
+  sync();
 }
 
-const guarded = (fn) => async () => {
-  try {
-    await fn();
-  } catch (e) {
-    setStatus("#sync-status", t("status.cfFailed", { msg: errText(e) }), true);
-  }
-};
-
-// "Sync now" goes through connect(): if the target holds another vault, it asks for that vault's password and joins it
-$("#sync-btn").addEventListener("click", guarded(async () => (syncCfg() ? connect(syncCfg()) : sync(undefined, true))));
-
-$("#join-btn").addEventListener("click", guarded(async () => {
-  const code = prompt(t("prompt.joinCode"));
-  if (code) await connect(trustedPairing(code));
-}));
-
-$("#drive-btn").addEventListener("click", guarded(async () => {
-  await googleToken(true, true); // must run inside the tap so the consent popup is allowed
-  await connect({ type: "drive" });
-}));
-
-$("#cf-btn").addEventListener("click", guarded(async () => {
-  const url = prompt(t("prompt.cfUrl"), config.syncUrl || "");
-  if (!url) return;
-  await connect(await createCloudflareVault(url));
-  if (syncCfg()?.type === "cloudflare") await copyPairing();
-}));
-
-async function copyPairing() {
-  const code = pairingCode(syncCfg());
-  try {
-    await navigator.clipboard.writeText(code);
-    setStatus("#sync-status", t("status.pairCopied"));
-  } catch {
-    prompt(t("prompt.pairShow"), code); // clipboard blocked: let the user copy by hand
-  }
+async function addTokens(tokens) {
+  const have = new Set(accounts().map((x) => x.secret));
+  const fresh = tokens.filter((x) => !have.has(x.secret));
+  await mutate((all) => fresh.forEach((x) => { const id = crypto.randomUUID(); all[id] = { ...x, id, updatedAt: Date.now() }; }));
+  return fresh.length;
 }
-$("#pair-btn").addEventListener("click", copyPairing);
 
-$("#unsync-btn").addEventListener("click", () => {
-  if (!confirm(t("confirm.unsync"))) return;
-  localStorage.removeItem(SYNC_KEY);
-  setStatus("#sync-status", t("status.unsynced"));
-});
-
-$("#export-btn").addEventListener("click", async () => {
-  const a = Object.assign(document.createElement("a"), {
-    href: URL.createObjectURL(new Blob([await seal(session, vault)], { type: "application/json" })),
-    download: `vault2fa-backup-${new Date().toISOString().slice(0, 10)}.json`,
-  });
-  a.click();
-  URL.revokeObjectURL(a.href);
-});
-
-$("#import-file").addEventListener("change", async (ev) => {
-  const file = ev.target.files[0];
-  ev.target.value = "";
-  if (!file) return;
-  try {
-    const text = await file.text();
-    // a backup of this vault opens with the current key; one from another vault needs its own password
-    const imported = await open(session, text).catch(async () => (await unlockFile(text, prompt(t("prompt.importPassword")) || "")).data);
-    await mutate((all) => Object.assign(all, merge({ tokens: all }, imported).tokens));
-    setStatus("#sync-status", t("status.imported"));
-  } catch (e) {
-    setStatus("#sync-status", t("status.importFailed", { msg: errText(e) }), true);
-  }
-});
-
-// ---------- add token ----------
+// ---------- add account ----------
 const dlg = $("#add-dialog");
-// shortcut: no BarcodeDetector on iOS Safari/Firefox, so QR scanning is hidden there; users paste the link or type the secret. Vendor a JS QR decoder if needed.
-$("#scan-area").hidden = !("BarcodeDetector" in window);
-
-$("#add-btn").addEventListener("click", () => {
+function openAdd(focus) {
   $("#add-form").reset();
   setStatus("#add-status", "");
   dlg.showModal();
-});
+  if (focus === "scan") $("#scan-btn").click();
+  else $("#add-form").key.focus();
+}
+$("#fab").addEventListener("click", () => openAdd());
+$("#empty-scan").addEventListener("click", () => openAdd("scan"));
+$("#empty-key").addEventListener("click", () => openAdd("key"));
 $("#add-cancel").addEventListener("click", () => dlg.close());
 dlg.addEventListener("close", stopScan);
+
+// a pasted otpauth:// link fills in the name
+$("#add-form").key.addEventListener("input", (ev) => {
+  const v = ev.target.value.trim();
+  if (!v.startsWith("otpauth://")) return;
+  try {
+    const x = parseOtpauth(v);
+    if (!$("#add-form").issuer.value) $("#add-form").issuer.value = x.issuer || x.account;
+  } catch {}
+});
 
 $("#add-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const f = new FormData(ev.target);
+  const key = f.get("key").trim();
+  const name = f.get("issuer").trim();
   try {
-    const x = f.get("uri").trim()
-      ? parseOtpauth(f.get("uri"))
-      : validateToken({ issuer: f.get("issuer").trim(), account: f.get("account").trim(), secret: f.get("secret"), algorithm: f.get("algorithm"), digits: Number(f.get("digits")), period: Number(f.get("period")) });
-    await addToken(x);
+    const x = key.startsWith("otpauth://")
+      ? { ...parseOtpauth(key), ...(name && { issuer: name }) }
+      : validateToken({ issuer: name, account: f.get("account").trim(), secret: key, algorithm: f.get("algorithm"), digits: Number(f.get("digits")), period: Number(f.get("period")) });
+    await addAccount(x);
   } catch (e) {
     setStatus("#add-status", errText(e), true);
   }
 });
 
-async function addToken(x) {
+async function addAccount(x) {
   const id = crypto.randomUUID();
   await mutate((all) => (all[id] = { ...x, id, updatedAt: Date.now() }));
   dlg.close();
+  setStatus("#status", t("status.added", { name: x.issuer || x.account }));
 }
 
 async function fromQr(source) {
   const [code] = await new BarcodeDetector({ formats: ["qr_code"] }).detect(source);
   if (!code) return false;
-  await addToken(parseOtpauth(code.rawValue));
+  await addAccount(parseOtpauth(code.rawValue)); // a scanned code is saved right away
   return true;
 }
 
@@ -528,9 +335,378 @@ $("#qr-file").addEventListener("change", async (ev) => {
   }
 });
 
+// ---------- code without saving (nothing stored, nothing sent) ----------
+let quickEntries = [];
+// never show (or store as a name) a meaningful part of a secret: the last 3 characters are enough to tell keys apart
+const mask = (s) => `••••${s.slice(-3)}`;
+
+function showQuick(on) {
+  dlg.close();
+  $("#quick").hidden = !on;
+  $("#home").hidden = on || !local;
+  if (on) $("#quick-input").focus();
+  else clearQuick();
+}
+document.querySelectorAll(".quick-open").forEach((b) => b.addEventListener("click", () => showQuick(true)));
+$("#quick-back").addEventListener("click", () => showQuick(false));
+
+function clearQuick() {
+  $("#quick-input").value = "";
+  quickEntries = [];
+  renderQuick();
+  setStatus("#quick-status", "");
+}
+
+$("#quick-input").addEventListener("input", () => {
+  quickEntries = parseLines($("#quick-input").value);
+  renderQuick();
+});
+
+function renderQuick() {
+  $("#quick-empty").hidden = quickEntries.length > 0;
+  $("#quick-results").replaceChildren(
+    ...quickEntries.map((e) => {
+      const li = document.createElement("li");
+      if (e.error) {
+        li.className = "invalid";
+        li.innerHTML = `<span class="meta"><strong></strong><small class="error"></small></span>`;
+        // first field only: never echo a password from "email|password|secret" lines
+        const first = e.line.split("|")[0];
+        li.querySelector("strong").textContent = first.length > 40 ? first.slice(0, 40) + "…" : first;
+        li.querySelector("small").textContent = errText(e.error);
+        return li;
+      }
+      li.innerHTML = `<button class="token"><span class="meta"><strong></strong><small></small></span><span class="code">······</span><span class="ring" aria-hidden="true"></span></button>`;
+      li.querySelector(".token").setAttribute("aria-label", t("token.copy"));
+      li.querySelector("strong").textContent = e.label || mask(e.token.secret);
+      li.querySelector("small").textContent = e.label ? mask(e.token.secret) : "";
+      return li;
+    }),
+  );
+  tickQuick();
+}
+
+async function tickQuick() {
+  if ($("#quick").hidden || !quickEntries.length) return;
+  const results = await quickCodes(quickEntries);
+  [...$("#quick-results").children].forEach((li, i) => {
+    const r = results[i];
+    if (r?.code) paintCode(li, r.code, r.remaining, r.token.period, r.token.digits);
+  });
+}
+
+$("#quick-results").addEventListener("click", async (ev) => {
+  const li = ev.target.closest("li");
+  if (li?.dataset.code) await copy(li.dataset.code, "#quick-status", t("status.copied"));
+});
+
+$("#quick-copy").addEventListener("click", async () => {
+  const results = await quickCodes(quickEntries);
+  const n = results.filter((r) => r.code).length;
+  if (n) await copy(formatResults(results), "#quick-status", t("quick.copiedAll", { n }));
+});
+
+$("#quick-save").addEventListener("click", async () => {
+  const tokens = quickEntries.filter((e) => !e.error).map((e) => ({ ...e.token, issuer: e.token.issuer || e.label || mask(e.token.secret) }));
+  if (!tokens.length || !local) return;
+  const n = await addTokens(tokens);
+  showQuick(false);
+  setStatus("#status", t("quick.added", { n }));
+});
+
+// ---------- backup & sync ----------
+const syncCfg = () => JSON.parse(localStorage.getItem(SYNC_KEY) || "null");
+
+// interactive = triggered by a tap, so a Google sign-in popup is allowed
+function providerFor(cfg, interactive = false) {
+  if (cfg?.type === "cloudflare") return cloudflareProvider(cfg);
+  if (cfg?.type === "drive") return driveProvider((force) => googleToken(force, interactive));
+  return null;
+}
+
+let syncQueue = Promise.resolve();
+let chip = { state: "", msg: "" };
+function sync(cfg = syncCfg(), interactive = false) {
+  // serialize syncs; merge the result into the *current* vault so edits made while syncing aren't dropped
+  return (syncQueue = syncQueue.then(async () => {
+    const provider = providerFor(cfg, interactive);
+    if (!provider || !backup) return renderChip(), false;
+    setChip("syncing", t("status.syncing"));
+    const started = backup;
+    try {
+      const synced = await syncVault(provider, started, vault);
+      if (backup !== started) return false; // locked or switched backup meanwhile: drop the result
+      vault = merge(vault, synced);
+      await saveLocal();
+      lastSync = Date.now();
+      render();
+      setChip("ok", t("status.synced", { time: new Date(lastSync).toLocaleTimeString(lang) }));
+      return true;
+    } catch (e) {
+      const msg = e?.code === "DECRYPT_FAILED" ? t("sync.otherVault") : e?.needsTap ? t("sync.signin") : t("status.syncFailed", { msg: errText(e) });
+      setChip("error", msg);
+      return false;
+    }
+  }));
+}
+
+function setChip(state, msg) {
+  chip = { state, msg };
+  renderChip();
+  if (state === "error") setStatus("#status", msg, true);
+}
+function renderChip() {
+  const b = $("#sync-chip");
+  b.hidden = !syncCfg() || !local;
+  b.className = "icon ghost " + chip.state;
+  b.title = chip.msg || t("backup.now");
+}
+
+// Connect this device to a backup target. If the target already holds a backup made elsewhere,
+// ask for its password and combine it with this device (this is also how a new device restores).
+async function connectTarget(cfg) {
+  const remote = await providerFor(cfg, true).pull();
+  const sameBackup = remote.file && backup && (await open(backup, remote.file).then(() => true, () => false));
+  if (remote.file && !sameBackup) {
+    const theirs = await askPassword("existing", (pw) => unlockFile(remote.file, pw));
+    if (!theirs) throw new OtpError("JOIN_CANCELLED");
+    vault = merge(theirs.data, vault);
+    await setBackup(theirs.session);
+  } else await ensureBackup();
+  await saveLocal();
+  render();
+  // only remember the target once a first sync succeeded
+  if (await sync(cfg, true)) localStorage.setItem(SYNC_KEY, JSON.stringify(cfg));
+  render();
+}
+
+const action = (fn) => async () => {
+  try {
+    await fn();
+  } catch (e) {
+    if (e?.code !== "JOIN_CANCELLED") setStatus("#status", t("status.cfFailed", { msg: errText(e) }), true);
+  }
+};
+
+const driveFlow = action(async () => {
+  $("#settings-dialog").close();
+  await googleToken(true, true); // must run inside the tap so the consent popup is allowed
+  await connectTarget({ type: "drive" });
+});
+$("#empty-restore").addEventListener("click", driveFlow);
+$("#nudge-btn").addEventListener("click", () => (config.googleClientId ? driveFlow() : openSettings()));
+$("#s-drive").addEventListener("click", driveFlow);
+
+// "Sync now" re-checks the target: a sign-in or another device's new password is handled here
+const syncNow = action(async () => {
+  $("#settings-dialog").close();
+  const cfg = syncCfg();
+  if (!cfg) return;
+  if (cfg.type === "drive") await googleToken(true, true);
+  await connectTarget(cfg);
+});
+$("#sync-chip").addEventListener("click", syncNow);
+$("#s-now").addEventListener("click", syncNow);
+
+$("#s-off").addEventListener("click", () => {
+  if (!confirm(t("confirm.backupOff"))) return;
+  localStorage.removeItem(SYNC_KEY);
+  chip = { state: "", msg: "" };
+  renderSettings();
+  render();
+  setStatus("#status", t("status.backupOff"));
+});
+
+// ---------- Cloudflare / own sync server (only when the operator sets config.syncUrl) ----------
+// A pairing code can point anywhere; joining uploads this device's codes there. Only accept this host's own sync server.
+function trustedPairing(code) {
+  const cfg = parsePairingCode(code);
+  if (!config.syncUrl || cfg.url !== new URL(config.syncUrl, location.href).origin) throw new OtpError("INVALID_PAIRING_CODE");
+  return cfg;
+}
+$("#s-join").addEventListener("click", action(async () => {
+  const code = prompt(t("prompt.joinCode"));
+  if (!code) return;
+  $("#settings-dialog").close();
+  await connectTarget(trustedPairing(code));
+}));
+$("#s-cf").addEventListener("click", action(async () => {
+  const url = prompt(t("prompt.cfUrl"), config.syncUrl || "");
+  if (!url) return;
+  $("#settings-dialog").close();
+  await connectTarget(await createCloudflareVault(url));
+  if (syncCfg()?.type === "cloudflare") await copyPairing();
+}));
+async function copyPairing() {
+  const code = pairingCode(syncCfg());
+  try {
+    await navigator.clipboard.writeText(code);
+    setStatus("#status", t("status.pairCopied"));
+  } catch {
+    prompt(t("prompt.pairShow"), code); // clipboard blocked: let the user copy by hand
+  }
+}
+$("#s-pair").addEventListener("click", () => ($("#settings-dialog").close(), copyPairing()));
+
+// ---------- Google Drive auth (Google Identity Services token flow, scope drive.appdata only) ----------
+let gToken = null;
+const loadGis = () =>
+  window.google?.accounts?.oauth2
+    ? Promise.resolve()
+    : new Promise((res, rej) => document.head.append(Object.assign(document.createElement("script"), { src: "https://accounts.google.com/gsi/client", onload: res, onerror: () => rej(new Error(t("status.googleLoad"))) })));
+
+// The access token lives in memory only (~1h). Getting a new one opens a Google popup, which browsers allow only
+// right after a tap — so background syncs never prompt; the cloud button turns red and asks for a tap instead.
+async function googleToken(force = false, interactive = false) {
+  if (!force && gToken && gToken.exp > Date.now()) return gToken.value;
+  if (!interactive) throw Object.assign(new Error(t("sync.signin")), { needsTap: true });
+  await loadGis();
+  return new Promise((resolve, reject) => {
+    google.accounts.oauth2
+      .initTokenClient({
+        client_id: config.googleClientId,
+        scope: "https://www.googleapis.com/auth/drive.appdata",
+        callback: (r) => {
+          if (r.error) return reject(new Error(r.error_description || r.error));
+          gToken = { value: r.access_token, exp: Date.now() + (r.expires_in - 60) * 1000 };
+          resolve(r.access_token);
+        },
+        error_callback: (e) => reject(new Error("Google: " + (e.message || e.type))),
+      })
+      .requestAccessToken({ prompt: "" });
+  });
+}
+if (config.googleClientId) loadGis().catch(() => {}); // preload so the sign-in popup opens within the user's tap
+
+// ---------- settings ----------
+function openSettings() {
+  renderSettings();
+  $("#settings-dialog").showModal();
+}
+$("#settings-btn").addEventListener("click", openSettings);
+
+function renderSettings() {
+  const cfg = syncCfg();
+  const state = $("#backup-state");
+  state.textContent = cfg
+    ? (cfg.type === "drive" ? t("backup.drive") : t("backup.server")) + (lastSync ? " · " + new Date(lastSync).toLocaleTimeString(lang) : "")
+    : t("backup.off");
+  state.className = "small " + (cfg ? "ok" : "warn");
+  $("#s-drive").hidden = !!cfg || !config.googleClientId;
+  $("#s-cf").hidden = $("#s-join").hidden = !!cfg || !config.syncUrl;
+  $("#s-now").hidden = $("#s-off").hidden = !cfg;
+  $("#s-pair").hidden = cfg?.type !== "cloudflare";
+  $("#s-lock").checked = lockMode();
+  $("#s-locknow").hidden = !lockMode();
+}
+
+$("#s-lock").addEventListener("change", async (ev) => {
+  const want = ev.target.checked;
+  try {
+    if (want) {
+      const s = await ensureBackup();
+      local = s; // the copy on this device now needs the password; forget the device key
+      await saveLocal();
+      await keyDel("device");
+      await keyDel("backup");
+      setStatus("#status", t("status.lockOn"));
+    } else {
+      local = await newDeviceKey();
+      await keyPut("backup", backup);
+      await saveLocal();
+      setStatus("#status", t("status.lockOff"));
+    }
+  } catch (e) {
+    if (e?.code !== "JOIN_CANCELLED") setStatus("#status", errText(e), true);
+  }
+  renderSettings();
+});
+$("#s-locknow").addEventListener("click", lock);
+
+$("#s-export").addEventListener("click", action(async () => {
+  const s = await ensureBackup();
+  const a = Object.assign(document.createElement("a"), {
+    href: URL.createObjectURL(new Blob([await seal(s, vault)], { type: "application/json" })),
+    download: `vault2fa-backup-${new Date().toISOString().slice(0, 10)}.json`,
+  });
+  a.click();
+  URL.revokeObjectURL(a.href);
+}));
+
+$("#import-file").addEventListener("change", async (ev) => {
+  const file = ev.target.files[0];
+  ev.target.value = "";
+  if (!file) return;
+  try {
+    const text = await file.text();
+    // a file made with this backup password opens directly; any other asks for its password
+    let imported = backup && (await open(backup, text).catch(() => null));
+    if (!imported) {
+      const r = await askPassword("file", (pw) => unlockFile(text, pw));
+      if (!r) return;
+      imported = r.data;
+      if (!backup) await setBackup(r.session); // a new device keeps using the password of its backup
+    }
+    await mutate((all) => Object.assign(all, merge({ tokens: all }, imported).tokens));
+    $("#settings-dialog").close();
+    setStatus("#status", t("status.imported"));
+  } catch (e) {
+    setStatus("#status", t("status.importFailed", { msg: errText(e) }), true);
+  }
+});
+
+// ---------- password dialog (replaces prompt(): masked input, errors shown in place) ----------
+// check(pw) does the work (derive, decrypt); the dialog stays open on a wrong password. Resolves null on cancel.
+function askPassword(kind, check) {
+  const d = $("#pw-dialog");
+  const input = $("#pw-input");
+  const titles = { new: "pw.newTitle", existing: "pw.existingTitle", file: "pw.existingTitle" };
+  const texts = { new: "pw.newText", existing: "pw.existingText", file: "pw.fileText" };
+  $("#pw-title").textContent = t(titles[kind]);
+  $("#pw-text").textContent = t(texts[kind]);
+  input.value = "";
+  input.type = "password";
+  input.autocomplete = kind === "new" ? "new-password" : "current-password";
+  setStatus("#pw-status", "");
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (v) => {
+      if (done) return;
+      done = true;
+      d.close();
+      resolve(v);
+    };
+    $("#pw-form").onsubmit = async (ev) => {
+      ev.preventDefault();
+      $("#pw-ok").disabled = true;
+      setStatus("#pw-status", t("status.busy"));
+      try {
+        finish(await check(input.value));
+      } catch (e) {
+        setStatus("#pw-status", errText(e), true);
+        input.select();
+      } finally {
+        $("#pw-ok").disabled = false;
+      }
+    };
+    $("#pw-cancel").onclick = () => finish(null);
+    d.onclose = () => finish(null);
+    d.showModal();
+    input.focus();
+  });
+}
+$("#pw-show").addEventListener("click", () => {
+  const input = $("#pw-input");
+  input.type = input.type === "password" ? "text" : "password";
+  input.focus();
+});
+
 // ---------- helpers ----------
 function show(id) {
-  for (const s of ["welcome", "unlock", "app"]) $("#" + s).hidden = s !== id;
+  $("#settings-btn").hidden = id === "unlock";
+  $("#unlock").hidden = id !== "unlock";
+  $("#home").hidden = id !== "home";
+  $("#quick").hidden = true;
 }
 
 function setStatus(sel, msg, isError = false) {
@@ -548,6 +724,5 @@ async function copy(text, statusSel, okMsg) {
   }
 }
 
-show(localStorage.getItem(FILE_KEY) ? "unlock" : "welcome");
-showTab(location.hash === "#vault" ? "vault" : "quick");
-renderQuick();
+$("#nudge-close").addEventListener("click", () => (localStorage.setItem(NUDGE_KEY, "1"), render()));
+start();

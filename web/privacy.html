@@ -17,14 +17,14 @@
       <a class="brand" href="./" style="color:inherit;text-decoration:none"><img src="icon.svg" alt="" width="36" height="36"><strong>Vault2FA</strong></a>
     </div>
     <h1>Privacy Policy</h1>
-    <p class="muted small">Last updated: 7 December 2026 · Applies to https://vault2fa.io.vn, operated by metoolzy.com.</p>
+    <p class="muted small">Last updated: 13 December 2026 · Applies to https://vault2fa.io.vn, operated by metoolzy.com.</p>
 
     <p>Vault2FA is an open-source two-factor authentication (TOTP) tool. It is built so that we never see your 2FA secrets, your codes or your vault.</p>
 
     <h2>What stays on your device</h2>
     <ul>
-      <li><strong>Quick codes:</strong> secrets you paste are processed in your browser only. They are not sent to any server and not saved. The text box is cleared after 5 minutes in the background.</li>
-      <li><strong>Vault:</strong> tokens you save are encrypted in your browser (AES-256-GCM with a key derived from your password using PBKDF2-SHA256) and stored in your browser's local storage. We never receive your vault password or the key.</li>
+      <li><strong>Code without saving:</strong> setup keys you paste are processed in your browser only. They are not sent to any server and not saved. The text box is cleared after 5 minutes in the background.</li>
+      <li><strong>Saved accounts:</strong> encrypted in your browser with AES-256-GCM and stored in your browser's local storage. The key is a random key that your browser creates and keeps on this device, or, if you turn on "Require password to open", a key derived from your password (PBKDF2-SHA256). Backups (Google Drive, backup files) are always encrypted with your backup password. We never receive your password or any key.</li>
       <li>Your language choice is stored in local storage. We use no advertising scripts. <span data-no-gtm>We use no cookies and no tracking scripts.</span><span data-needs-gtm hidden>We use Google Analytics, loaded through Google Tag Manager, to count visits and see which pages are used. It sets cookies on this site. It is set up to measure page views only and never receives your secrets, codes or vault.</span></li>
     </ul>
 

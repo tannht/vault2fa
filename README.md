@@ -9,8 +9,9 @@ get a code. Optionally keep an **end-to-end encrypted vault** synced through Goo
 
 [Live demo](https://vault2fa.io.vn) · [Tiếng Việt](https://github.com/tannht/vault2fa/blob/main/README.vi.md) · [Integrate into your site](https://github.com/tannht/vault2fa/blob/main/docs/integration.md) · [Security](https://github.com/tannht/vault2fa/blob/main/SECURITY.md) · [Changelog](https://github.com/tannht/vault2fa/blob/main/CHANGELOG.md)
 
-- **Quick codes**: paste `SECRET`, `name|SECRET` or `otpauth://…` lines and get live codes. Nothing is stored or sent.
-- **Vault**: an encrypted token list (PBKDF2-SHA256 600k + AES-256-GCM), offline-first PWA, QR scan, encrypted backup.
+- **Simple start**: open the app and scan a QR code. No account, no password until you turn on backup.
+- **Saved accounts**: encrypted on the device (AES-256-GCM, random non-extractable device key; optional "Require password to open"), offline-first PWA.
+- **Code without saving**: paste `SECRET`, `name|SECRET` or `otpauth://…` lines and get live codes. Nothing is stored or sent.
 - **Sync**: Google Drive (`appDataFolder`, no server needed) or a Cloudflare Worker + D1 (free tier, one command).
   Sync targets only ever store the encrypted file.
 - **Library**: framework-free ES modules (`vault2fa`). Works in browsers, Node ≥ 20, Bun, Deno and Workers. Errors carry stable codes for your own i18n.
@@ -18,7 +19,7 @@ get a code. Optionally keep an **end-to-end encrypted vault** synced through Goo
 ## Repository layout
 ```
 web/core/     the library (the only part published to npm, as "vault2fa"): otp, quick, vault, sync, errors + index.d.ts
-web/          reference PWA (Quick codes + Vault; English default, also zh, es, hi, ar, fr, bn, pt, ru, id, vi), deployable as static files
+web/          reference PWA (one screen of accounts + code without saving; English default, also zh, es, hi, ar, fr, bn, pt, ru, id, vi), deployable as static files
 worker/       sync API: Cloudflare Worker + D1 (also runs under Bun via server.js); not in the npm package
 test/         bun test: RFC 6238 vectors, crypto, merge, sync, Drive (fake API), server
 ```
@@ -55,8 +56,8 @@ HTTPS is required outside `localhost`, because WebCrypto, service workers and th
 4. Put the client ID in `web/config.js`.
 
 ## Security model (short)
-- The vault file is `{ v:2, kdf:{PBKDF2-SHA256, 600000, random salt}, iv, ct }`. The header is authenticated as AES-GCM AAD, and KDF settings below 100k are refused.
-- The AES key is non-extractable and lives in memory only. The app locks after 5 minutes in the background.
+- Backups (Google Drive, sync server, backup files) are `{ v:2, kdf:{PBKDF2-SHA256, 600000, random salt}, iv, ct }`, encrypted with the backup password. The header is authenticated as AES-GCM AAD, and KDF settings below 100k are refused.
+- On the device, the same format with `kdf:{alg:"DEVICE"}` is sealed with a random non-extractable AES key kept in IndexedDB, like Google Authenticator: anyone holding the unlocked device can see the codes. "Require password to open" seals it with the backup password instead, keeps no key at rest, and locks after 5 minutes in the background.
 - The sync server stores a random vault id, a hash of a random 256-bit token, and ciphertext. A leaked pairing code exposes only ciphertext.
 - **There is no password recovery.**
 
