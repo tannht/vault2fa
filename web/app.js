@@ -742,7 +742,12 @@ async function copy(text, statusSel, okMsg) {
 }
 
 $("#nudge-close").addEventListener("click", () => (localStorage.setItem(NUDGE_KEY, "1"), render()));
-start().catch((e) => {
-  show("home");
-  setStatus("#status", errText(e), true);
-});
+start()
+  .then(() => {
+    // nothing saved yet: open on "code without saving"; people with accounts land on their list
+    if (screen === "home" && !accounts().length && !location.hash) history.replaceState(null, "", "#quick"), route();
+  })
+  .catch((e) => {
+    show("home");
+    setStatus("#status", errText(e), true);
+  });
