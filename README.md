@@ -52,8 +52,8 @@ HTTPS is required outside `localhost`, because WebCrypto, service workers and th
 2. OAuth consent screen: add the scope `https://www.googleapis.com/auth/drive.appdata`. The app can only see its own hidden folder.
 3. Credentials → OAuth client ID → **Web application** → *Authorized JavaScript origins* = your site's origin.
 4. Put the client ID in `.env` as `GOOGLE_CLIENT_ID` (the build passes it to the app), then `npm run deploy`.
-5. Phones: create an OAuth client of type **iOS** (bundle ID `vn.io.vault2fa`) and one of type **Android** (package `vn.io.vault2fa` + the signing key's SHA-1), set `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` and `EXPO_PUBLIC_GOOGLE_CLIENT_ID` in `app/.env.local` (see `.env.example`), then build the app (`npx expo run:ios` / `run:android`, or EAS). Expo Go can't sign in to Google.
-6. For `npx expo start --web` on your machine, put `EXPO_PUBLIC_GOOGLE_CLIENT_ID=<client id>` in `app/.env.local` (git-ignored) and add `http://localhost:8081` (or the port you use) to the authorized origins.
+5. Phones: create an OAuth client of type **iOS** (bundle ID `vn.io.vault2fa`) and one of type **Android** (package `vn.io.vault2fa` + the signing key's SHA-1), set `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` and `EXPO_PUBLIC_GOOGLE_CLIENT_ID` in `app/.env` (see `.env.example`), then build the app (`npx expo run:ios` / `run:android`, or EAS). Expo Go can't sign in to Google.
+6. For `npx expo start --web` on your machine, put `EXPO_PUBLIC_GOOGLE_CLIENT_ID=<client id>` in `app/.env` (git-ignored) and add `http://localhost:8081` (or the port you use) to the authorized origins.
 
 ## Phone app (preview)
 `app/` is an Expo app that uses the library in `app/core` and the translations in `app/src/strings.js`. It runs in **Expo Go**, so nothing has to be built:
