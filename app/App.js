@@ -813,12 +813,13 @@ function Footer({ onLang }) {
 }
 
 // the cloud in the top bar: green when synced, red dot on errors, amber dot when Google needs a tap
+// the sync button: Google Drive's logo, with a dot for the state (green synced, red failed, amber sign in again)
 function SyncChip({ chip, onPress }) {
-  const color = chip.state === "ok" ? C.accent : chip.state === "error" ? C.danger : C.muted;
-  const dot = chip.state === "error" ? C.danger : chip.state === "tap" ? "#f59e0b" : null;
+  const dot = chip.state === "ok" ? C.accent : chip.state === "error" ? C.danger : chip.state === "tap" ? "#f59e0b" : null;
   return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={chip.msg || t("backup.now")} hitSlop={8} style={{ padding: 8 }}>
-      <Icon name="cloud" color={color} />
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={chip.msg || t("backup.now")} hitSlop={8}
+      style={{ padding: 8, opacity: chip.state === "syncing" ? 0.45 : 1 }}>
+      <DriveLogo />
       {dot && <View style={{ position: "absolute", top: 6, right: 6, width: 8, height: 8, borderRadius: 4, backgroundColor: dot, pointerEvents: "none" }} />}
     </Pressable>
   );
@@ -913,7 +914,6 @@ const ICONS = {
   plus: <Path d="M12 5v14M5 12h14" />,
   x: <Path d="M18 6 6 18M6 6l12 12" />,
   down: <Path d="M6 9l6 6 6-6" />,
-  cloud: <Path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" />, // Lucide "cloud"
   qr: (
     <>
       <Rect x="3" y="3" width="5" height="5" rx="1" />
@@ -937,6 +937,21 @@ function Icon({ name, size = 22, color = C.fg, width = 2 }) {
       <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={width} strokeLinecap="round" strokeLinejoin="round"
         pointerEvents="none" style={name === "back" && isRTL ? { transform: [{ scaleX: -1 }] } : undefined}>
         {ICONS[name]}
+      </Svg>
+    </View>
+  );
+}
+// Google Drive's product logo (its own colours), to say plainly where the backup goes
+function DriveLogo({ size = 22 }) {
+  return (
+    <View style={{ pointerEvents: "none" }}>
+      <Svg width={size} height={(size * 78) / 87.3} viewBox="0 0 87.3 78" pointerEvents="none">
+        <Path d="m6.6 66.85 3.85 6.65c.8 1.4 1.95 2.5 3.3 3.3l13.75-23.8h-27.5c0 1.55.4 3.1 1.2 4.5z" fill="#0066da" />
+        <Path d="m43.65 25-13.75-23.8c-1.35.8-2.5 1.9-3.3 3.3l-25.4 44a9.06 9.06 0 0 0 -1.2 4.5h27.5z" fill="#00ac47" />
+        <Path d="m73.55 76.8c1.35-.8 2.5-1.9 3.3-3.3l1.6-2.75 7.65-13.25c.8-1.4 1.2-2.95 1.2-4.5h-27.502l5.852 11.5z" fill="#ea4335" />
+        <Path d="m43.65 25 13.75-23.8c-1.35-.8-2.9-1.2-4.5-1.2h-18.5c-1.6 0-3.15.45-4.5 1.2z" fill="#00832d" />
+        <Path d="m59.8 53h-32.3l-13.75 23.8c1.35.8 2.9 1.2 4.5 1.2h50.8c1.6 0 3.15-.45 4.5-1.2z" fill="#2684fc" />
+        <Path d="m73.4 26.5-12.7-22c-.8-1.4-1.95-2.5-3.3-3.3l-13.75 23.8 16.15 28h27.45c0-1.55-.4-3.1-1.2-4.5z" fill="#ffba00" />
       </Svg>
     </View>
   );
