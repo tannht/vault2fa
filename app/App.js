@@ -1,7 +1,7 @@
 // Vault2FA for phones: the same model as the web app (web/app.js), as one small React Native app.
 // Screens: account list (home), "code without saving" (quick), plus sheets for add, scan, settings and passwords.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, FlatList, I18nManager, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, BackHandler, FlatList, I18nManager, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import Svg, { Circle, Path } from "react-native-svg";
@@ -63,7 +63,6 @@ function Main() {
   const [fatal, setFatal] = useState(null);
   const [screen, setScreen] = useState("home");
   const [sheet, setSheetState] = useState(null); // "add" | "scan" | "settings"
-  const sheetRef = useRef(null);
   const [pw, setPw] = useState(null); // { kind, check, resolve }
   const [toast, setToastState] = useState(null);
   const toastTimer = useRef();
@@ -107,16 +106,8 @@ function Main() {
     showToast(n ? t("status.added", { name: labelOf(tk) }) : t("quick.added", { n: 0 }));
   }
 
-  // iOS shows one modal at a time and silently ignores a new one while the last is still closing
-  // (or was closed with the keyboard up), so: keyboard down first, and wait for a closing sheet before opening the next.
-  async function setSheet(name) {
+  function setSheet(name) {
     Keyboard.dismiss();
-    if (sheetRef.current) {
-      sheetRef.current = null;
-      setSheetState(null);
-      await new Promise((r) => setTimeout(r, Platform.OS === "ios" ? 500 : 0));
-    }
-    sheetRef.current = name;
     setSheetState(name);
   }
 
@@ -364,7 +355,7 @@ function ScanSheet({ visible, onClose, onToken }) {
     }
   }
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
+    <Overlay visible={visible} onClose={onClose} style={{ backgroundColor: C.bg }}>
       <SafeAreaView style={[s.root, { padding: 16 }]}>
         <Text style={s.h1}>{t("add.scan")}</Text>
         {!perm ? null : !perm.granted ? (
@@ -384,7 +375,7 @@ function ScanSheet({ visible, onClose, onToken }) {
         <View style={{ flex: 1 }} />
         <Button title={t("app.close")} onPress={onClose} />
       </SafeAreaView>
-    </Modal>
+    </Overlay>
   );
 }
 
@@ -442,9 +433,21 @@ function PasswordSheet({ req, onDone }) {
   );
 }
 
+// Drawn over the screen rather than a native Modal: iOS presents one Modal at a time and silently drops
+// the next one (the + button did nothing after the first account was added).
+function Overlay({ visible, onClose, style, children }) {
+  useEffect(() => {
+    if (!visible) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => (onClose(), true));
+    return () => sub.remove();
+  }, [visible, onClose]);
+  if (!visible) return null;
+  return <View style={[StyleSheet.absoluteFill, { zIndex: 10, elevation: 10 }, style]}>{children}</View>;
+}
+
 function Sheet({ visible, onClose, title, children }) {
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Overlay visible={visible} onClose={onClose}>
       <KeyboardAvoidingView style={s.backdrop} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessibilityLabel={t("app.close")} />
         <View style={s.sheet}>
@@ -452,7 +455,7 @@ function Sheet({ visible, onClose, title, children }) {
           {children}
         </View>
       </KeyboardAvoidingView>
-    </Modal>
+    </Overlay>
   );
 }
 
@@ -519,7 +522,7 @@ const s = StyleSheet.create({
   code: { color: C.accent, fontSize: 26, fontWeight: "700", fontVariant: ["tabular-nums"], fontFamily: MONO },
   bar: { height: 3, borderRadius: 2, backgroundColor: C.line, marginTop: 8, overflow: "hidden" },
   barFill: { height: 3 },
-  fab: { position: "absolute", right: 20, bottom: 32, width: 62, height: 62, borderRadius: 31, backgroundColor: C.accent, alignItems: "center", justifyContent: "center", elevation: 6, shadowColor: "#000", shadowOpacity: 0.3, shadowRadius: 8, shadowOffset: { width: 0, height: 4 } },
+  fab: { position: "absolute", zIndex: 5, right: 20, bottom: 32, width: 62, height: 62, borderRadius: 31, backgroundColor: C.accent, alignItems: "center", justifyContent: "center", elevation: 6, shadowColor: "#000", shadowOpacity: 0.3, shadowRadius: 8, shadowOffset: { width: 0, height: 4 } },
   toast: { position: "absolute", left: 16, right: 16, bottom: 110, backgroundColor: "#14532d", padding: 14, borderRadius: 12 },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 16, justifyContent: "center" },
   grow: { flexGrow: 1, flexBasis: 140 }, // only inside a row of actions
