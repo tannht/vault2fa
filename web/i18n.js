@@ -103,6 +103,8 @@ const STRINGS = {
     "status.lockOff": "This device now opens without a password",
     "status.reset": "Saved codes on this device could not be opened. Restore them from your backup.",
     "confirm.backupOff": "Turn off backup on this device? The copy in Google Drive is kept.",
+    "empty.textNoScan": "When a website shows a setup key to turn on two-factor authentication, enter it here.",
+    "status.noStorage": "This browser can't keep your codes. They will be lost when you close the page.",
   },
   vi: {
     "footer.privacy": "Chính sách quyền riêng tư",
@@ -207,6 +209,8 @@ const STRINGS = {
     "status.lockOff": "Thiết bị này giờ mở mà không cần mật khẩu",
     "status.reset": "Không mở được các mã đã lưu trên thiết bị này. Hãy khôi phục từ bản sao lưu.",
     "confirm.backupOff": "Tắt sao lưu trên thiết bị này? Bản trên Google Drive vẫn được giữ.",
+    "empty.textNoScan": "Khi một trang web hiện mã thiết lập để bật xác thực hai lớp, hãy nhập mã đó tại đây.",
+    "status.noStorage": "Trình duyệt này không lưu được mã. Mã sẽ mất khi bạn đóng trang.",
   },
   zh: {
     "footer.privacy": "隐私政策",
@@ -311,6 +315,8 @@ const STRINGS = {
     "status.lockOff": "此设备现在无需密码即可打开",
     "status.reset": "无法打开此设备上保存的验证码。请从备份中恢复。",
     "confirm.backupOff": "在此设备上关闭备份？Google 云端硬盘中的副本会保留。",
+    "empty.textNoScan": "网站显示用于开启两步验证的设置密钥时，在这里输入。",
+    "status.noStorage": "此浏览器无法保存你的验证码。关闭页面后它们将丢失。",
   },
   es: {
     "footer.privacy": "Política de privacidad",
@@ -415,6 +421,8 @@ const STRINGS = {
     "status.lockOff": "Este dispositivo ahora se abre sin contraseña",
     "status.reset": "No se pudieron abrir los códigos guardados en este dispositivo. Restáuralos desde tu copia de seguridad.",
     "confirm.backupOff": "¿Desactivar la copia de seguridad en este dispositivo? La copia de Google Drive se conserva.",
+    "empty.textNoScan": "Cuando un sitio web muestre una clave de configuración para activar la verificación en dos pasos, introdúcela aquí.",
+    "status.noStorage": "Este navegador no puede guardar tus códigos. Se perderán al cerrar la página.",
   },
   hi: {
     "footer.privacy": "गोपनीयता नीति",
@@ -519,6 +527,8 @@ const STRINGS = {
     "status.lockOff": "यह डिवाइस अब बिना पासवर्ड के खुलता है",
     "status.reset": "इस डिवाइस पर सहेजे गए कोड नहीं खुल सके। उन्हें अपने बैकअप से पुनर्स्थापित करें।",
     "confirm.backupOff": "इस डिवाइस पर बैकअप बंद करें? Google Drive की कॉपी बनी रहेगी।",
+    "empty.textNoScan": "जब कोई वेबसाइट दो-चरणीय सत्यापन चालू करने के लिए सेटअप कुंजी दिखाए, तो उसे यहाँ दर्ज करें।",
+    "status.noStorage": "यह ब्राउज़र आपके कोड नहीं रख सकता। पेज बंद करने पर वे खो जाएँगे।",
   },
   ar: {
     "footer.privacy": "سياسة الخصوصية",
@@ -623,6 +633,8 @@ const STRINGS = {
     "status.lockOff": "يُفتح هذا الجهاز الآن دون كلمة مرور",
     "status.reset": "تعذّر فتح الرموز المحفوظة على هذا الجهاز. استعدها من نسختك الاحتياطية.",
     "confirm.backupOff": "إيقاف النسخ الاحتياطي على هذا الجهاز؟ ستبقى النسخة الموجودة في Google Drive.",
+    "empty.textNoScan": "عندما يعرض موقع مفتاح إعداد لتفعيل المصادقة الثنائية، أدخله هنا.",
+    "status.noStorage": "لا يستطيع هذا المتصفح حفظ رموزك. ستضيع عند إغلاق الصفحة.",
   },
   fr: {
     "footer.privacy": "Politique de confidentialité",
@@ -727,6 +739,8 @@ const STRINGS = {
     "status.lockOff": "Cet appareil s'ouvre désormais sans mot de passe",
     "status.reset": "Impossible d'ouvrir les codes enregistrés sur cet appareil. Restaurez-les depuis votre sauvegarde.",
     "confirm.backupOff": "Désactiver la sauvegarde sur cet appareil ? La copie sur Google Drive est conservée.",
+    "empty.textNoScan": "Quand un site affiche une clé de configuration pour activer la double authentification, saisissez-la ici.",
+    "status.noStorage": "Ce navigateur ne peut pas conserver vos codes. Ils seront perdus à la fermeture de la page.",
   },
   bn: {
     "footer.privacy": "গোপনীয়তা নীতি",
@@ -831,6 +845,8 @@ const STRINGS = {
     "status.lockOff": "এই ডিভাইস এখন পাসওয়ার্ড ছাড়াই খোলে",
     "status.reset": "এই ডিভাইসে সংরক্ষিত কোড খোলা যায়নি। আপনার ব্যাকআপ থেকে পুনরুদ্ধার করুন।",
     "confirm.backupOff": "এই ডিভাইসে ব্যাকআপ বন্ধ করবেন? Google Drive-এর কপি থেকে যাবে।",
+    "empty.textNoScan": "কোনো ওয়েবসাইট টু-ফ্যাক্টর অথেনটিকেশন চালু করতে সেটআপ কী দেখালে, এখানে লিখুন।",
+    "status.noStorage": "এই ব্রাউজার আপনার কোড রাখতে পারে না। পেজ বন্ধ করলে সেগুলো হারিয়ে যাবে।",
   },
   pt: {
     "footer.privacy": "Política de privacidade",
@@ -935,6 +951,8 @@ const STRINGS = {
     "status.lockOff": "Este dispositivo agora abre sem senha",
     "status.reset": "Não foi possível abrir os códigos salvos neste dispositivo. Restaure-os a partir do seu backup.",
     "confirm.backupOff": "Desativar o backup neste dispositivo? A cópia no Google Drive é mantida.",
+    "empty.textNoScan": "Quando um site mostrar uma chave de configuração para ativar a verificação em duas etapas, digite-a aqui.",
+    "status.noStorage": "Este navegador não consegue guardar seus códigos. Eles serão perdidos ao fechar a página.",
   },
   ru: {
     "footer.privacy": "Политика конфиденциальности",
@@ -1039,6 +1057,8 @@ const STRINGS = {
     "status.lockOff": "Теперь это устройство открывается без пароля",
     "status.reset": "Не удалось открыть коды, сохранённые на этом устройстве. Восстановите их из резервной копии.",
     "confirm.backupOff": "Отключить резервное копирование на этом устройстве? Копия в Google Диске сохранится.",
+    "empty.textNoScan": "Когда сайт покажет ключ настройки для включения двухфакторной аутентификации, введите его здесь.",
+    "status.noStorage": "Этот браузер не может хранить ваши коды. Они пропадут после закрытия страницы.",
   },
   id: {
     "footer.privacy": "Kebijakan privasi",
@@ -1143,6 +1163,8 @@ const STRINGS = {
     "status.lockOff": "Perangkat ini kini terbuka tanpa kata sandi",
     "status.reset": "Kode yang tersimpan di perangkat ini tidak dapat dibuka. Pulihkan dari cadangan Anda.",
     "confirm.backupOff": "Matikan cadangan di perangkat ini? Salinan di Google Drive tetap disimpan.",
+    "empty.textNoScan": "Saat situs web menampilkan kunci penyiapan untuk mengaktifkan autentikasi dua faktor, masukkan di sini.",
+    "status.noStorage": "Browser ini tidak dapat menyimpan kode Anda. Kode akan hilang saat halaman ditutup.",
   },
 };
 

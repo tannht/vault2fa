@@ -5,7 +5,8 @@ Trình xác thực 2FA (TOTP) mã nguồn mở. Token được **mã hoá ngay t
 [English](README.md) · [Tích hợp vào website](docs/integration.md) · [Bảo mật](SECURITY.md)
 
 - **Lấy mã nhanh** (màn hình mặc định): dán `SECRET`, `tên|SECRET` hoặc `otpauth://…` theo từng dòng → mã cập nhật liên tục, tính trên trình duyệt, không lưu, không gửi đi.
-- **Vault** mã hoá đầu-cuối + đồng bộ Google Drive / Cloudflare (bên dưới).
+- **Mở là dùng**: quét QR hoặc nhập mã thiết lập, không cần tài khoản hay mật khẩu cho tới khi bật sao lưu.
+- Tài khoản được mã hoá trên máy; sao lưu mã hoá đầu-cuối qua Google Drive / Cloudflare (bên dưới).
 - **Thư viện** `vault2fa` (thư mục `web/core/`) không phụ thuộc framework – dùng để dựng trang tool trên site khác (ví dụ Next.js). Lỗi trả về `code` cố định để tự dịch.
 
 ```
@@ -54,20 +55,20 @@ TRUST_PROXY=1 bun start            # khi đứng sau reverse proxy (Caddy/Nginx)
 **Bắt buộc HTTPS** ngoài localhost: WebCrypto, service worker, camera không chạy trên `http://<IP LAN>`.
 
 ## Sử dụng
-- **Lần đầu**: *Tạo vault* (mật khẩu ≥ 10 ký tự) → menu ⋯ → *Đồng bộ với Google Drive* hoặc *Cloudflare / máy chủ riêng*.
-- **Thiết bị mới**: *Khôi phục* → Google Drive, hoặc dán *mã ghép nối* (menu ⋯ → *Sao chép mã ghép nối* trên máy cũ).
-- **Máy đã có vault riêng**: menu ⋯ → *Đồng bộ với Google Drive* / *Nhập mã ghép nối* → nhập mật khẩu của vault kia; token của máy này được gộp vào vault chung.
-- Thêm token: quét QR (camera/ảnh), dán `otpauth://totp/…`, hoặc nhập tay. Bấm vào token để sao chép mã.
-- Tự khoá sau 5 phút ẩn app. Xuất/nhập file sao lưu mã hoá (cùng định dạng với file đồng bộ).
+- **Lần đầu**: quét QR hoặc *Nhập mã thiết lập*. Không cần tạo mật khẩu.
+- **Sao lưu**: ⚙ → *Sao lưu lên Google Drive* → tạo *mật khẩu sao lưu* (≥ 10 ký tự). Mật khẩu này dùng cho Drive, file sao lưu và (tuỳ chọn) *Yêu cầu mật khẩu khi mở*.
+- **Thiết bị mới**: *Khôi phục từ Google Drive* (hoặc ⚙ → *Nhập mã ghép nối*) → nhập mật khẩu sao lưu; tài khoản của máy này được gộp vào.
+- Bấm vào tài khoản để sao chép mã. *Lấy mã không lưu*: dán nhiều mã cùng lúc, không lưu gì.
+- ⚙ → *Yêu cầu mật khẩu khi mở*: hỏi mật khẩu mỗi lần mở, tự khoá sau 5 phút ẩn app.
 
 ## Mở rộng: thêm nơi đồng bộ mới
 Viết một object `{ pull() → {file, rev}, push(file, rev) }` trong `web/core/sync.js`, ném `Conflict` khi `rev` cũ.
 `syncVault()` lo phần pull → merge → push → retry. Ví dụ có sẵn: `cloudflareProvider`, `driveProvider`.
 
 ## Mô hình bảo mật
-- File vault: `{ v:2, kdf:{PBKDF2-SHA256, 600000, salt ngẫu nhiên}, iv, ct }`; header được xác thực (AAD), từ chối KDF < 100k vòng.
-- Khoá AES chỉ nằm trong RAM (non-extractable); khoá app là mất.
-- Cloudflare/server: mỗi vault có `id` + `token` ngẫu nhiên 256-bit (lưu dạng hash). Lộ mã ghép nối = lộ **bản mã hoá**, vẫn cần mật khẩu.
+- Bản sao lưu (Drive, server, file): `{ v:2, kdf:{PBKDF2-SHA256, 600000, salt ngẫu nhiên}, iv, ct }`, mã hoá bằng mật khẩu sao lưu; header được xác thực (AAD), từ chối KDF < 100k vòng.
+- Trên máy: mặc định mã hoá bằng khoá AES ngẫu nhiên non-extractable lưu trong IndexedDB (giống Google Authenticator: ai cầm máy đang mở khoá là xem được mã). Bật *Yêu cầu mật khẩu khi mở* thì dùng mật khẩu sao lưu, không giữ khoá nào trên máy.
+- Cloudflare/server: mỗi vault có `id` + `token` ngẫu nhiên 256-bit (lưu dạng hash). Lộ mã ghép nối = lộ **bản mã hoá**, vẫn cần mật khẩu sao lưu.
 - Google Drive: chỉ xin scope `drive.appdata`.
 - **Không có khôi phục mật khẩu.** Quên mật khẩu = mất token. Giữ mã khôi phục của từng dịch vụ.
 

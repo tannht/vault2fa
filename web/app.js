@@ -45,7 +45,11 @@ const keyDel = (k) => idb("readwrite", (s) => s.delete(k));
 
 async function newDeviceKey() {
   const key = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
-  await keyPut("device", key);
+  try {
+    await keyPut("device", key);
+  } catch {
+    setStatus("#status", t("status.noStorage"), true); // codes still work until the page closes
+  }
   return { key, kdf: DEVICE_KDF };
 }
 
@@ -54,7 +58,7 @@ const saveLocal = async () => localStorage.setItem(FILE_KEY, await seal(local, v
 async function setBackup(s) {
   backup = s;
   if (lockMode()) local = s; // one password for everything when the app is locked
-  else await keyPut("backup", s);
+  else await keyPut("backup", s).catch(() => {}); // not kept: asked again after a reload
 }
 
 // The backup password is asked for only when it is first needed (backup, export, app lock).
@@ -153,6 +157,7 @@ applyI18n();
 const canScan = "BarcodeDetector" in window; // shortcut: no BarcodeDetector on iOS Safari/Firefox; users type the key there
 document.querySelectorAll("[data-needs-drive]").forEach((el) => (el.hidden = !config.googleClientId));
 document.querySelectorAll("[data-needs-scan]").forEach((el) => (el.hidden = !canScan));
+if (!canScan) $("#empty-text").dataset.i18n = "empty.textNoScan", applyI18n();
 
 // ---------- account list ----------
 const keyCache = new Map();
@@ -443,8 +448,9 @@ function sync(cfg = syncCfg(), interactive = false) {
       setChip("ok", t("status.synced", { time: new Date(lastSync).toLocaleTimeString(lang) }));
       return true;
     } catch (e) {
-      const msg = e?.code === "DECRYPT_FAILED" ? t("sync.otherVault") : e?.needsTap ? t("sync.signin") : t("status.syncFailed", { msg: errText(e) });
-      setChip("error", msg);
+      // background syncs can't open Google's popup: show a quiet "tap to sync" state instead of an error
+      if (e?.needsTap) return setChip("tap", t("sync.signin")), false;
+      setChip("error", e?.code === "DECRYPT_FAILED" ? t("sync.otherVault") : t("status.syncFailed", { msg: errText(e) }));
       return false;
     }
   }));
@@ -490,7 +496,7 @@ const action = (fn) => async () => {
 
 const driveFlow = action(async () => {
   $("#settings-dialog").close();
-  await googleToken(true, true); // must run inside the tap so the consent popup is allowed
+  await googleToken(false, true); // must run inside the tap so the consent popup is allowed
   await connectTarget({ type: "drive" });
 });
 $("#empty-restore").addEventListener("click", driveFlow);
@@ -502,7 +508,7 @@ const syncNow = action(async () => {
   $("#settings-dialog").close();
   const cfg = syncCfg();
   if (!cfg) return;
-  if (cfg.type === "drive") await googleToken(true, true);
+  if (cfg.type === "drive") await googleToken(false, true);
   await connectTarget(cfg);
 });
 $("#sync-chip").addEventListener("click", syncNow);
@@ -612,7 +618,7 @@ $("#s-lock").addEventListener("change", async (ev) => {
       setStatus("#status", t("status.lockOn"));
     } else {
       local = await newDeviceKey();
-      await keyPut("backup", backup);
+      await keyPut("backup", backup).catch(() => {});
       await saveLocal();
       setStatus("#status", t("status.lockOff"));
     }
@@ -725,4 +731,7 @@ async function copy(text, statusSel, okMsg) {
 }
 
 $("#nudge-close").addEventListener("click", () => (localStorage.setItem(NUDGE_KEY, "1"), render()));
-start();
+start().catch((e) => {
+  show("home");
+  setStatus("#status", errText(e), true);
+});
