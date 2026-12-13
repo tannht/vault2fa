@@ -419,7 +419,6 @@ function Main() {
         <View style={s.row}>
           <Image source={LOGO} style={{ width: 34, height: 34 }} accessibilityIgnoresInvertColors />
           <Text style={s.brand}>Vault2FA</Text>
-          <Text style={s.version}>v{appInfo.version}</Text>
         </View>
         <View style={s.row}>
           {!!cfg && <SyncChip chip={chip} onPress={syncNow} />}
@@ -810,6 +809,7 @@ function Footer({ onLang }) {
       <Text style={s.footText}>
         {t("footer.linked")}: <Link url="https://blinky.io.vn/">Blinky</Link> · <Link url="https://aurion.io.vn/">Aurion</Link>
       </Text>
+      <Text style={s.version}>v{appInfo.version}</Text>
     </View>
   );
 }
@@ -964,7 +964,7 @@ const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: C.bg },
   topbar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 8 },
   brand: { color: C.fg, fontSize: 22, fontWeight: "800" },
-  version: { color: C.muted, fontSize: 11, lineHeight: 11, alignSelf: "flex-end", marginLeft: -4 }, // bottom edge on the logo's
+  version: { color: C.muted, fontSize: 11, textAlign: "center", opacity: 0.7 },
   row: { flexDirection: "row", alignItems: "center", gap: 8 },
   text: { color: C.fg, fontSize: 16 },
   muted: { color: C.muted, fontSize: 14, lineHeight: 20 },
