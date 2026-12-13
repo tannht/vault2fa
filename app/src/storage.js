@@ -47,9 +47,23 @@ export async function loadBioKey(prompt) {
 }
 export const deleteBioKey = () => SecureStore.deleteItemAsync(BIO, KEY_OPTS).catch(() => {});
 
-// shortcut: the backup-password session isn't kept on phones (asked again after a restart); keep it in the keychain if that gets annoying.
-export const loadBackup = async () => null;
-export const saveBackup = async () => {};
+// The backup-password session ({ key, kdf }), kept like the web app keeps it in IndexedDB, so turning on the lock,
+// exporting or syncing doesn't ask for the password (and redo the slow key derivation) after every restart.
+// Only while the app opens without a password: "Require password" deletes it (see requirePassword in vault.js).
+const BACKUP = "vault2fa.backup";
+export async function loadBackup() {
+  try {
+    const saved = JSON.parse((await SecureStore.getItemAsync(BACKUP, KEY_OPTS)) || "null");
+    return saved ? { key: await importKey(saved.key), kdf: saved.kdf } : null;
+  } catch {
+    return null; // unreadable: the password is simply asked again
+  }
+}
+export async function saveBackup(session) {
+  const raw = session && rawKeyBytes(session.key);
+  if (raw) await SecureStore.setItemAsync(BACKUP, JSON.stringify({ key: b64(raw), kdf: session.kdf }), KEY_OPTS).catch(() => {});
+  else await SecureStore.deleteItemAsync(BACKUP, KEY_OPTS).catch(() => {});
+}
 
 // small settings (sync target); the keychain, because a sync target holds an access token
 const itemKey = (k) => k.replace(/[^\w.-]/g, "_");
