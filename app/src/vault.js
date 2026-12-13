@@ -42,6 +42,18 @@ export async function unlockVault(password) {
   return { session, vault: data, backup: session };
 }
 
+// Forgotten password: nobody can recover it (end-to-end encryption), so the only way forward is to start over on this
+// device. The locked copy is kept aside (never overwritten) in case the password comes back; the Drive backup is left as is.
+export async function eraseVault() {
+  const file = await store.readVault();
+  if (file) await store.keepUnreadable(file);
+  await store.writeVault("");
+  await store.saveBackup(null);
+  await store.setItem("vault2fa:sync", null);
+  await store.deleteDeviceKey().catch(() => {});
+  return loadVault();
+}
+
 export const saveVault = async (session, vault) => store.writeVault(await seal(session, vault));
 
 export function usable(x) {

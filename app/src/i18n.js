@@ -15,6 +15,11 @@ const APP = {
     "app.slow": "Encrypting with your password, this can take up to a minute on a phone…",
     "app.exported": "Backup file ready",
     "app.copyFailed": "Could not copy",
+    "forgot.link": "Forgot password?",
+    "forgot.text": "Your password can't be recovered or reset: your codes are encrypted with it and nobody else ever has it, not even us. If it really is gone, you can erase the accounts on this device and start again. You will have to turn on 2FA again on each website, using its recovery codes or support.",
+    "forgot.erase": "Erase this device and start over",
+    "forgot.confirm": "Tap again to erase everything on this device",
+    "forgot.keep": "Try again",
   },
   vi: {
     "app.scanHint": "Hướng camera vào mã QR",
@@ -25,6 +30,11 @@ const APP = {
     "app.slow": "Đang mã hoá bằng mật khẩu, trên điện thoại có thể mất tới một phút…",
     "app.exported": "Đã tạo file sao lưu",
     "app.copyFailed": "Không sao chép được",
+    "forgot.link": "Quên mật khẩu?",
+    "forgot.text": "Mật khẩu không thể khôi phục hay đặt lại: các mã của bạn được mã hoá bằng nó và không ai khác giữ nó, kể cả chúng tôi. Nếu thật sự đã quên, bạn có thể xoá các tài khoản trên máy này và bắt đầu lại. Khi đó bạn phải bật lại 2FA trên từng trang web, bằng mã khôi phục hoặc nhờ bộ phận hỗ trợ của trang đó.",
+    "forgot.erase": "Xoá dữ liệu trên máy này và bắt đầu lại",
+    "forgot.confirm": "Chạm lần nữa để xoá hết dữ liệu trên máy này",
+    "forgot.keep": "Thử lại mật khẩu",
   },
 };
 

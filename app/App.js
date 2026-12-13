@@ -9,7 +9,7 @@ import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Clipboard from "expo-clipboard";
 import { base32Decode, totp, remaining, parseLines, quickCodes, formatResults, createVault, unlockFile, open, merge, syncVault, OtpError } from "../web/core/index.js";
 import { t, errText, isRTL, lang, LANGS, setLang } from "./src/i18n";
-import { loadVault, unlockVault, saveVault, accounts, withTokens, withoutToken, parseInput, exportBackup, readBackup, requirePassword, dropPassword, keepBackupSession, readSetting, writeSetting } from "./src/vault";
+import { loadVault, unlockVault, eraseVault, saveVault, accounts, withTokens, withoutToken, parseInput, exportBackup, readBackup, requirePassword, dropPassword, keepBackupSession, readSetting, writeSetting } from "./src/vault";
 import { providerFor, SYNC_KEY } from "./src/sync";
 import { driveAvailable, googleToken, forgetGoogle } from "./src/google";
 
@@ -404,9 +404,11 @@ function Main() {
 }
 
 function Unlock({ onOpen }) {
+  const [forgot, setForgot] = useState(0); // 0 password, 1 explained, 2 asked to confirm the erase
   const [value, setValue] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const reportUnlockErrors = (fn) => () => fn().catch((e) => setErr(errText(e)));
   async function submit() {
     if (busy || !value) return;
     setBusy(true);
@@ -429,6 +431,18 @@ function Unlock({ onOpen }) {
         {busy && <View style={[s.row, { marginTop: 4 }]}><ActivityIndicator color={C.accent} /><Text style={[s.muted, { flex: 1 }]}>{t("status.busy")}</Text></View>}
         {!!err && <Text style={{ color: C.danger }}>{err}</Text>}
         <Button primary title={t("unlock.submit")} onPress={submit} disabled={busy} />
+        {forgot === 0 ? (
+          <Pressable onPress={() => setForgot(1)} accessibilityRole="button" style={{ padding: 10 }}><Text style={s.link}>{t("forgot.link")}</Text></Pressable>
+        ) : (
+          <View style={[s.card, { flexDirection: "column", alignItems: "stretch" }]}>
+            <Text style={s.muted}>{t("forgot.text")}</Text>
+            <Pressable onPress={reportUnlockErrors(async () => (forgot === 2 ? onOpen(await eraseVault()) : setForgot(2)))} accessibilityRole="button"
+              style={({ pressed }) => [s.btn, s.btnSecondary, { borderColor: C.danger }, pressed && { opacity: 0.6 }]}>
+              <Text style={[s.btnText, { color: C.danger }]}>{t(forgot === 2 ? "forgot.confirm" : "forgot.erase")}</Text>
+            </Pressable>
+            <Button title={t("forgot.keep")} onPress={() => setForgot(0)} />
+          </View>
+        )}
       </ScrollView>
     </SafeView>
   );
