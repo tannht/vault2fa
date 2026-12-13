@@ -797,28 +797,32 @@ function Link({ url, children }) {
   return <Text style={s.footLink} {...props}>{children}</Text>;
 }
 // same footer as the old web app
+// footer, three tiers: actions (language, source code), links (legal, sister sites), then version and credit
 function Footer({ onLang }) {
   return (
     <View style={s.footer}>
-      <Pressable onPress={onLang} accessibilityRole="button" accessibilityLabel={t("lang.label")} style={s.langBtn}>
-        <Text style={s.text}>{LANGS[lang]}</Text>
-        <Icon name="down" size={18} color={C.muted} />
-      </Pressable>
-      <Text style={s.footText}>
-        <Link url={SITE + "/privacy.html"}>{t("footer.privacy")}</Link> · <Link url={SITE + "/terms.html"}>{t("footer.terms")}</Link> · Powered by <Link url="https://metoolzy.com/">Metoolzy</Link>
-      </Text>
-      <Text style={s.footText}>
-        {t("footer.linked")}: <Link url="https://blinky.io.vn/">Blinky</Link> · <Link url="https://aurion.io.vn/">Aurion</Link>
-      </Text>
-      <View style={[s.row, { justifyContent: "center", gap: 10 }]}>
-        <Pressable accessibilityRole="link" accessibilityLabel="GitHub" hitSlop={8}
+      <View style={s.footActions}>
+        <Pressable onPress={onLang} accessibilityRole="button" accessibilityLabel={t("lang.label")} style={s.langBtn}>
+          <Text style={s.footBtnText}>{LANGS[lang]}</Text>
+          <Icon name="down" size={16} color={C.muted} />
+        </Pressable>
+        <Pressable accessibilityRole="link" accessibilityLabel="GitHub" style={s.langBtn}
           {...(WEB ? { href: REPO, hrefAttrs: { target: "_blank", rel: "noopener" } } : { onPress: () => Linking.openURL(REPO) })}>
           <Svg width={16} height={16} viewBox="0 0 16 16" pointerEvents="none">
-            <Path fill={C.muted} d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z" />
+            <Path fill={C.fg} d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z" />
           </Svg>
+          <Text style={s.footBtnText}>GitHub</Text>
         </Pressable>
-        <Text style={s.version}>v{appInfo.version}</Text>
       </View>
+      <Text style={s.footText}>
+        <Link url={SITE + "/privacy.html"}>{t("footer.privacy")}</Link>{"  ·  "}<Link url={SITE + "/terms.html"}>{t("footer.terms")}</Link>
+      </Text>
+      <Text style={s.footText}>
+        {t("footer.linked")}: <Link url="https://blinky.io.vn/">Blinky</Link>{"  ·  "}<Link url="https://aurion.io.vn/">Aurion</Link>
+      </Text>
+      <Text style={s.version}>
+        v{appInfo.version}{"  ·  "}Powered by <Link url="https://metoolzy.com/">Metoolzy</Link>
+      </Text>
     </View>
   );
 }
@@ -973,7 +977,7 @@ const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: C.bg },
   topbar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 8 },
   brand: { color: C.fg, fontSize: 22, fontWeight: "800" },
-  version: { color: C.muted, fontSize: 11, textAlign: "center", opacity: 0.7 },
+  version: { color: C.muted, fontSize: 12, textAlign: "center", opacity: 0.75 },
   row: { flexDirection: "row", alignItems: "center", gap: 8 },
   text: { color: C.fg, fontSize: 16 },
   muted: { color: C.muted, fontSize: 14, lineHeight: 20 },
@@ -996,10 +1000,12 @@ const s = StyleSheet.create({
   name: { color: C.fg, fontSize: 16, fontWeight: "700" },
   code: { color: C.accent, fontSize: 24, fontWeight: "700", fontVariant: ["tabular-nums"], fontFamily: MONO },
   page: { flex: 1, width: "100%", maxWidth: 640, alignSelf: "center" }, // one centered column on wide screens, like the web app
-  footer: { alignItems: "center", gap: 10, paddingTop: 32, paddingBottom: 24 },
+  footer: { alignItems: "center", gap: 12, marginTop: 32, paddingTop: 24, paddingBottom: 28, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: C.line },
+  footActions: { flexDirection: "row", justifyContent: "center", gap: 10, marginBottom: 4 },
+  footBtnText: { color: C.fg, fontSize: 14 },
   footText: { color: C.muted, fontSize: 13, textAlign: "center", lineHeight: 20 },
-  footLink: { color: C.muted, textDecorationLine: "underline" },
-  langBtn: { flexDirection: "row", alignItems: "center", gap: 8, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, borderRadius: 10, paddingVertical: 8, paddingHorizontal: 14 },
+  footLink: { color: "#cbd5e1", textDecorationLine: "underline", textDecorationColor: C.line },
+  langBtn: { flexDirection: "row", alignItems: "center", gap: 8, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, borderRadius: 10, paddingVertical: 7, paddingHorizontal: 12 },
   langRow: { paddingVertical: 12, paddingHorizontal: 4, borderBottomWidth: 1, borderBottomColor: C.line },
   bigLogo: { width: 76, height: 76, alignSelf: "center", marginBottom: 8 },
   addBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
