@@ -7,12 +7,11 @@ import { StatusBar } from "expo-status-bar";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Clipboard from "expo-clipboard";
-import { base32Decode, totp, remaining, parseLines, quickCodes, formatResults, createVault, unlockFile, open, merge, syncVault, createCloudflareVault, pairingCode, OtpError } from "../web/core/index.js";
+import { base32Decode, totp, remaining, parseLines, quickCodes, formatResults, createVault, unlockFile, open, merge, syncVault, OtpError } from "../web/core/index.js";
 import { t, errText, isRTL, lang } from "./src/i18n";
 import { loadVault, unlockVault, saveVault, accounts, withTokens, withoutToken, parseInput, exportBackup, readBackup, requirePassword, dropPassword, keepBackupSession, readSetting, writeSetting } from "./src/vault";
-import { providerFor, trustedPairing, SYNC_KEY } from "./src/sync";
+import { providerFor, SYNC_KEY } from "./src/sync";
 import { driveAvailable, googleToken, forgetGoogle } from "./src/google";
-import config from "./src/config";
 
 I18nManager.allowRTL(isRTL);
 const C = { bg: "#0f172a", card: "#1e293b", fg: "#f1f5f9", muted: "#94a3b8", accent: "#22c55e", danger: "#f87171", line: "#334155" };
@@ -84,7 +83,7 @@ function Main() {
   const [fatal, setFatal] = useState(null);
   const [screen, setScreen] = useState("home");
   const [sheet, setSheetState] = useState(null); // "add" | "scan" | "settings"
-  const [pw, setPw] = useState(null); // { kind, check, resolve, title?, initial? }
+  const [pw, setPw] = useState(null); // { kind, check, resolve }
   const [toast, setToastState] = useState(null);
   const [cfg, setCfgRaw] = useState(null); // backup target, as in SYNC_KEY
   const [chip, setChip] = useState({ state: "", msg: "" });
@@ -114,7 +113,8 @@ function Main() {
   async function enter(r) {
     setState(r);
     if (r.locked) return;
-    setCfg(JSON.parse((await readSetting(SYNC_KEY).catch(() => null)) || "null"));
+    const saved = JSON.parse((await readSetting(SYNC_KEY).catch(() => null)) || "null");
+    setCfg(saved?.type === "drive" ? saved : null); // Google Drive only: an old own-server setting is ignored
     sync();
   }
 
@@ -168,7 +168,6 @@ function Main() {
 
   // resolves with check(password)'s result, or null when cancelled
   const askPassword = (kind, check) => new Promise((resolve) => setPw({ kind, check, resolve }));
-  const askText = (title, initial = "") => new Promise((resolve) => setPw({ kind: "text", title, initial, check: (v) => v.trim(), resolve }));
 
   // ---------- backup password ----------
   async function setBackup(b) {
@@ -257,23 +256,6 @@ function Main() {
     if (target.type === "drive") await googleToken(false, true);
     await connectTarget(target);
   });
-  const serverFlow = action(async () => {
-    setSheet(null);
-    const url = await askText(t("prompt.cfUrl"), config.syncUrl);
-    if (!url) return;
-    await connectTarget(await createCloudflareVault(url));
-    if (cfgRef.current?.type === "cloudflare") await copyPairing();
-  });
-  const joinFlow = action(async () => {
-    setSheet(null);
-    const code = await askText(t("prompt.joinCode"));
-    if (!code) return;
-    await connectTarget(trustedPairing(code));
-  });
-  async function copyPairing() {
-    setSheet(null);
-    await copy(pairingCode(cfgRef.current), showToast, t("status.pairCopied"));
-  }
   async function backupOff() {
     if (!(await ask(t("confirm.backupOff")))) return;
     await writeSetting(SYNC_KEY, null);
@@ -382,7 +364,7 @@ function Main() {
       {sheet === "scan" && <ScanSheet visible onClose={() => setSheet(null)} onToken={addOne} onKey={() => setSheet("add")} />}
       {sheet === "settings" && (
         <SettingsSheet onClose={() => setSheet(null)} cfg={cfg} lastSync={lastSync} locked={lockModeOf(state)}
-          onDrive={driveFlow} onServer={serverFlow} onJoin={joinFlow} onSyncNow={syncNow} onPair={copyPairing} onBackupOff={backupOff}
+          onDrive={driveFlow} onSyncNow={syncNow} onBackupOff={backupOff}
           onLock={setLock} onLockNow={lock} onExport={onExport} onImport={onImport} />
       )}
       <PasswordSheet req={pw} onDone={(v) => {
@@ -626,9 +608,9 @@ function ScanSheet({ visible, onClose, onToken, onKey }) {
   );
 }
 
-function SettingsSheet({ onClose, cfg, lastSync, locked, onDrive, onServer, onJoin, onSyncNow, onPair, onBackupOff, onLock, onLockNow, onExport, onImport }) {
+function SettingsSheet({ onClose, cfg, lastSync, locked, onDrive, onSyncNow, onBackupOff, onLock, onLockNow, onExport, onImport }) {
   const state = cfg
-    ? (cfg.type === "drive" ? t("backup.drive") : t("backup.server")) + (lastSync ? " · " + new Date(lastSync).toLocaleTimeString(lang) : "")
+    ? t("backup.drive") + (lastSync ? " · " + new Date(lastSync).toLocaleTimeString(lang) : "")
     : t("backup.off");
   return (
     <Sheet visible onClose={onClose} title={t("settings.title")}>
@@ -636,10 +618,7 @@ function SettingsSheet({ onClose, cfg, lastSync, locked, onDrive, onServer, onJo
         <Text style={s.section}>{t("backup.title")}</Text>
         <Text style={{ color: cfg ? C.accent : "#f59e0b", fontSize: 14 }}>{state}</Text>
         {!cfg && driveAvailable && <Button primary title={t("backup.enableDrive")} onPress={onDrive} />}
-        {!cfg && !!config.syncUrl && <Button title={t("menu.cf")} onPress={onServer} />}
-        {!cfg && !!config.syncUrl && <Button title={t("menu.join")} onPress={onJoin} />}
         {!!cfg && <Button title={t("backup.now")} onPress={onSyncNow} />}
-        {cfg?.type === "cloudflare" && <Button title={t("menu.pair")} onPress={onPair} />}
         {!!cfg && <Button title={t("backup.turnOff")} onPress={onBackupOff} />}
 
         <Text style={[s.section, { marginTop: 12 }]}>{t("security.title")}</Text>
@@ -677,12 +656,11 @@ function PasswordSheet({ req, onDone }) {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    if (req) setValue(req.initial || ""), setErr(""), setBusy(false), setShow(false);
+    if (req) setValue(""), setErr(""), setBusy(false), setShow(false);
   }, [req]);
   if (!req) return null;
-  const plain = req.kind === "text"; // a plain text question (server address, pairing code)
-  const title = plain ? req.title : req.kind === "new" ? t("pw.newTitle") : t("pw.existingTitle");
-  const text = plain ? "" : t({ new: "pw.newText", existing: "pw.existingText", file: "pw.fileText" }[req.kind]);
+  const title = req.kind === "new" ? t("pw.newTitle") : t("pw.existingTitle");
+  const text = t({ new: "pw.newText", existing: "pw.existingText", file: "pw.fileText" }[req.kind]);
   async function ok() {
     if (busy) return;
     if (req.kind === "new" && value.length < 10) return setErr(t("err.PASSWORD_TOO_SHORT"));
@@ -698,11 +676,11 @@ function PasswordSheet({ req, onDone }) {
   }
   return (
     <Sheet visible onClose={() => !busy && onDone(null)} title={title}>
-      {!plain && <Text style={s.muted}>{text}</Text>}
-      {!plain && <Text style={s.label}>{t("pw.label")}</Text>}
+      <Text style={s.muted}>{text}</Text>
+      <Text style={s.label}>{t("pw.label")}</Text>
       <View style={s.row}>
-        <TextInput style={[s.input, { flex: 1 }]} value={value} onChangeText={setValue} secureTextEntry={!plain && !show} autoCapitalize="none" autoCorrect={false} editable={!busy} onSubmitEditing={ok} autoFocus />
-        {!plain && <Pressable onPress={() => setShow(!show)} style={{ padding: 10 }}><Text style={s.link}>{t("pw.show")}</Text></Pressable>}
+        <TextInput style={[s.input, { flex: 1 }]} value={value} onChangeText={setValue} secureTextEntry={!show} autoCapitalize="none" autoCorrect={false} editable={!busy} onSubmitEditing={ok} autoFocus />
+        <Pressable onPress={() => setShow(!show)} style={{ padding: 10 }}><Text style={s.link}>{t("pw.show")}</Text></Pressable>
       </View>
       {busy && <View style={[s.row, { marginTop: 10 }]}><ActivityIndicator color={C.accent} /><Text style={[s.muted, { flex: 1 }]}>{t("app.slow")}</Text></View>}
       {!!err && <Text style={{ color: C.danger, marginTop: 8 }}>{err}</Text>}
