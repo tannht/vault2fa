@@ -75,8 +75,9 @@ bun start         # http://localhost:8787
 npx wrangler dev  # same app on the Workers runtime
 ```
 To add a language, copy the `en` block in `web/i18n.js`. A test checks that every language has every key and the same {placeholders}; add RTL languages to `RTL`.
-`npm run deploy` is the maintainer's own deploy: it needs the git-ignored `config.deploy.js` (a copy of `web/config.js`
-with real values) and `wrangler.deploy.toml`. For your own deploy, edit `web/config.js` and `wrangler.toml` instead.
+`npm run deploy` builds `dist/` from `web/` plus the settings in `.env` (copy `.env.example`: Google client ID, optional
+Google Tag Manager ID, sync URL), then deploys with the git-ignored `wrangler.deploy.toml`. The Google client secret is
+never needed or shipped. Without a build step, edit `web/config.js` and `wrangler.toml` instead.
 To add a sync target, implement `{ pull() → {file, rev}, push(file, rev) }` and throw `Conflict` when `rev` is stale.
 
 ## Releasing (maintainers)

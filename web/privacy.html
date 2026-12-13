@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <script type="module" src="analytics.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0f172a">
   <title>Privacy Policy – Vault2FA</title>
@@ -24,7 +25,7 @@
     <ul>
       <li><strong>Quick codes:</strong> secrets you paste are processed in your browser only. They are not sent to any server and not saved. The text box is cleared after 5 minutes in the background.</li>
       <li><strong>Vault:</strong> tokens you save are encrypted in your browser (AES-256-GCM with a key derived from your password using PBKDF2-SHA256) and stored in your browser's local storage. We never receive your vault password or the key.</li>
-      <li>Your language choice is stored in local storage. We use no cookies and no advertising or tracking scripts.</li>
+      <li>Your language choice is stored in local storage. We use no advertising scripts. <span data-no-gtm>We use no cookies and no tracking scripts.</span><span data-needs-gtm hidden>We use Google Analytics, loaded through Google Tag Manager, to count visits and see which pages are used. It sets cookies on this site. It is set up to measure page views only and never receives your secrets, codes or vault.</span></li>
     </ul>
 
     <h2>Google Drive sync (optional)</h2>
