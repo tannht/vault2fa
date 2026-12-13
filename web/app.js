@@ -345,13 +345,20 @@ let quickEntries = [];
 // never show (or store as a name) a meaningful part of a secret: the last 3 characters are enough to tell keys apart
 const mask = (s) => `••••${s.slice(-3)}`;
 
+// "code without saving" has its own address, /#quick, so it can be bookmarked or opened from the home screen
+const quickOn = () => location.hash === "#quick";
 function showQuick(on) {
   dlg.close();
-  $("#quick").hidden = !on;
-  $("#home").hidden = on || !local;
-  if (on) $("#quick-input").focus();
+  if (on) location.hash = "quick";
+  else if (quickOn()) history.replaceState(null, "", location.pathname + location.search);
+  route();
+}
+function route() {
+  show(screen);
+  if (quickOn()) $("#quick-input").focus();
   else clearQuick();
 }
+window.addEventListener("hashchange", route);
 document.querySelectorAll(".quick-open").forEach((b) => b.addEventListener("click", () => showQuick(true)));
 $("#quick-back").addEventListener("click", () => showQuick(false));
 
@@ -708,11 +715,15 @@ $("#pw-show").addEventListener("click", () => {
 });
 
 // ---------- helpers ----------
+let screen = null; // "unlock" | "home", shown under the quick view when it closes
 function show(id) {
+  screen = id;
+  const q = quickOn(); // works while locked too: it needs no saved data
   $("#settings-btn").hidden = id === "unlock";
-  $("#unlock").hidden = id !== "unlock";
-  $("#home").hidden = id !== "home";
-  $("#quick").hidden = true;
+  $("#unlock").hidden = q || id !== "unlock";
+  $("#home").hidden = q || id !== "home";
+  $("#quick").hidden = !q;
+  $("#quick-save").hidden = !local;
 }
 
 function setStatus(sel, msg, isError = false) {
