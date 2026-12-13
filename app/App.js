@@ -911,7 +911,7 @@ const ICONS = {
   plus: <Path d="M12 5v14M5 12h14" />,
   x: <Path d="M18 6 6 18M6 6l12 12" />,
   down: <Path d="M6 9l6 6 6-6" />,
-  cloud: <Path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8a4.5 4.5 0 0 1-1 8.9H7z" />,
+  cloud: <Path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9Z" />, // Lucide "cloud"
   qr: (
     <>
       <Rect x="3" y="3" width="5" height="5" rx="1" />
