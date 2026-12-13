@@ -95,3 +95,4 @@ footer a { color:var(--muted); }
 footer select { display:inline-block; width:auto; margin:0 auto 12px; padding:6px 32px 6px 12px; font-size:.85rem; }
 #unlock { margin-top:24px; }
 #quick .row { justify-content:center; } #quick .row > * { flex:1 1 200px; }
+.toast { position:fixed; left:50%; bottom:max(96px, calc(env(safe-area-inset-bottom) + 96px)); transform:translateX(-50%); max-width:calc(100vw - 32px); padding:10px 18px; border-radius:999px; background:#14532d; color:var(--fg); font-weight:600; box-shadow:0 6px 20px rgb(0 0 0 / .35); z-index:3; pointer-events:none; }

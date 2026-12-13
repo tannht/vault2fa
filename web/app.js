@@ -733,10 +733,21 @@ function setStatus(sel, msg, isError = false) {
   el.classList.toggle("error", isError);
 }
 
+// a short bubble at the bottom: a status line near the top is easy to miss after scrolling
+let toastTimer = 0;
+function toast(msg) {
+  const el = $("#toast");
+  el.textContent = msg;
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => (el.hidden = true), 2000);
+}
+
 async function copy(text, statusSel, okMsg) {
   try {
     await navigator.clipboard.writeText(text);
-    setStatus(statusSel, okMsg);
+    setStatus(statusSel, "");
+    toast(okMsg);
   } catch (e) {
     setStatus(statusSel, errText(e), true);
   }
