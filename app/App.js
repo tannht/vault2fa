@@ -1,7 +1,7 @@
 // Vault2FA for phones: the same model as the web app (web/app.js), as one small React Native app.
 // Screens: account list (home), "code without saving" (quick), plus sheets for add, scan, settings and passwords.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Alert, FlatList, I18nManager, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, FlatList, I18nManager, Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import Svg, { Circle, Path } from "react-native-svg";
@@ -62,7 +62,8 @@ function Main() {
   const [state, setState] = useState(null); // { session, vault, backup } | { locked: true }
   const [fatal, setFatal] = useState(null);
   const [screen, setScreen] = useState("home");
-  const [sheet, setSheet] = useState(null); // "add" | "scan" | "settings"
+  const [sheet, setSheetState] = useState(null); // "add" | "scan" | "settings"
+  const sheetRef = useRef(null);
   const [pw, setPw] = useState(null); // { kind, check, resolve }
   const [toast, setToastState] = useState(null);
   const toastTimer = useRef();
@@ -101,9 +102,22 @@ function Main() {
   }
   async function addOne(tk) {
     const n = await add([tk]);
-    setSheet(null);
+    await setSheet(null);
     setScreen("home");
     showToast(n ? t("status.added", { name: labelOf(tk) }) : t("quick.added", { n: 0 }));
+  }
+
+  // iOS shows one modal at a time and silently ignores a new one while the last is still closing
+  // (or was closed with the keyboard up), so: keyboard down first, and wait for a closing sheet before opening the next.
+  async function setSheet(name) {
+    Keyboard.dismiss();
+    if (sheetRef.current) {
+      sheetRef.current = null;
+      setSheetState(null);
+      await new Promise((r) => setTimeout(r, Platform.OS === "ios" ? 500 : 0));
+    }
+    sheetRef.current = name;
+    setSheetState(name);
   }
 
   // resolves with check(password)'s result, or null when cancelled
@@ -140,16 +154,16 @@ function Main() {
 
       {toast && <View style={[s.toast, toast.error && { backgroundColor: "#7f1d1d" }]} pointerEvents="none"><Text style={[s.text, s.center]}>{toast.msg}</Text></View>}
 
-      <AddSheet visible={sheet === "add"} onClose={() => setSheet(null)} onScan={() => setSheet("scan")} onSave={addOne} />
-      <ScanSheet visible={sheet === "scan"} onClose={() => setSheet(null)} onToken={addOne} />
-      <SettingsSheet visible={sheet === "settings"} onClose={() => setSheet(null)}
+      {sheet === "add" && <AddSheet visible onClose={() => setSheet(null)} onScan={() => setSheet("scan")} onSave={addOne} />}
+      {sheet === "scan" && <ScanSheet visible onClose={() => setSheet(null)} onToken={addOne} />}
+      {sheet === "settings" && <SettingsSheet visible onClose={() => setSheet(null)}
         onExport={async () => {
-          setSheet(null);
+          await setSheet(null);
           const ok = await askPassword("new", (p) => exportBackup(state.vault, p).then(() => true));
           if (ok) showToast(t("app.exported"));
         }}
         onImport={async () => {
-          setSheet(null);
+          await setSheet(null);
           try {
             const text = await readBackup();
             if (!text) return;
@@ -161,7 +175,7 @@ function Main() {
           } catch (e) {
             showToast(t("status.importFailed", { msg: errText(e) }), true);
           }
-        }} />
+        }} />}
       <PasswordSheet req={pw} onDone={(v) => {
         pw.resolve(v);
         setPw(null);
