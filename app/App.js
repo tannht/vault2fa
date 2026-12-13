@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Alert, BackHandler, FlatList, I18nManager, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
-import Svg, { Circle, Path } from "react-native-svg";
+import Svg, { Circle, Path, Rect } from "react-native-svg";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Clipboard from "expo-clipboard";
 import { base32Decode, totp, remaining, parseLines, quickCodes, formatResults } from "../web/core/index.js";
@@ -139,6 +139,12 @@ function Main() {
         <Text style={s.brand}>Vault2FA</Text>
         <View style={s.row}>
           {screen === "home" && <IconButton icon="zap" a11y={t("app.quick")} onPress={() => setScreen("quick")} />}
+          {screen === "home" && list.length > 0 && (
+            <Pressable style={({ pressed }) => [s.addBtn, pressed && { opacity: 0.7 }]} hitSlop={8} onPress={() => setSheet("scan")}
+              accessibilityRole="button" accessibilityLabel={t("add.scan")}>
+              <Icon name="qr" size={22} color="#052e16" width={2.2} />
+            </Pressable>
+          )}
           <IconButton icon="settings" a11y={t("settings.title")} onPress={() => setSheet("settings")} />
         </View>
       </View>
@@ -161,7 +167,7 @@ function Main() {
       {toast && <View style={[s.toast, toast.error && { backgroundColor: "#7f1d1d" }, { pointerEvents: "none" }]}><Text style={[s.text, s.center]}>{toast.msg}</Text></View>}
 
       {sheet === "add" && <AddSheet visible onClose={() => setSheet(null)} onScan={() => setSheet("scan")} onSave={addOne} />}
-      {sheet === "scan" && <ScanSheet visible onClose={() => setSheet(null)} onToken={addOne} />}
+      {sheet === "scan" && <ScanSheet visible onClose={() => setSheet(null)} onToken={addOne} onKey={() => setSheet("add")} />}
       {sheet === "settings" && <SettingsSheet visible onClose={() => setSheet(null)}
         onExport={async () => {
           await setSheet(null);
@@ -222,7 +228,6 @@ function Unlock({ onOpen }) {
 
 function Home({ list, now, toast, onAdd, onQuick, onDelete }) {
   const codes = useCodes(list, now);
-  const insets = useSafeAreaInsets();
   if (!list.length)
     return (
       <ScrollView contentContainerStyle={s.empty}>
@@ -241,20 +246,11 @@ function Home({ list, now, toast, onAdd, onQuick, onDelete }) {
     );
   return (
     <View style={{ flex: 1 }}>
-      <FlatList data={list} keyExtractor={(x) => x.id} contentContainerStyle={{ padding: 16, paddingBottom: 110 }}
+      <FlatList data={list} keyExtractor={(x) => x.id} contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
         renderItem={({ item: x }) => (
           <TokenRow name={x.issuer || x.account} sub={x.issuer ? x.account : ""} code={codes[x.id]} left={remaining(x.period, now)} period={x.period}
             onPress={() => codes[x.id] && copy(codes[x.id], toast, t("status.copied"))} onLongPress={() => onDelete(x)} />
         )} />
-      <Pressable style={[s.fab, { bottom: 16 + insets.bottom }]} hitSlop={16} onPress={() => (dbg("+ onPress"), onAdd("add"))} accessibilityRole="button" accessibilityLabel={t("add.heading")}
-        onPressIn={() => dbg("+ pressIn")} onPressOut={() => dbg("+ pressOut")}
-        onLayout={(e) => {
-          const { x, y, width, height } = e.nativeEvent.layout;
-          dbg("+ button layout", Math.round(x), Math.round(y), Math.round(width), Math.round(height));
-          e.currentTarget?.measureInWindow?.((wx, wy, w, h) => dbg("+ button in window", Math.round(wx), Math.round(wy), Math.round(w), Math.round(h)));
-        }}>
-        <Icon name="plus" size={30} color="#052e16" width={2.5} />
-      </Pressable>
     </View>
   );
 }
@@ -359,7 +355,7 @@ function AddSheet({ visible, onClose, onScan, onSave }) {
   );
 }
 
-function ScanSheet({ visible, onClose, onToken }) {
+function ScanSheet({ visible, onClose, onToken, onKey }) {
   const [perm, requestPerm] = useCameraPermissions();
   const [err, setErr] = useState("");
   const busy = useRef(false);
@@ -395,7 +391,10 @@ function ScanSheet({ visible, onClose, onToken }) {
         <Text style={[s.muted, s.center, { marginTop: 12 }]}>{t("app.scanHint")}</Text>
         {!!err && <Text style={[s.center, { color: C.danger, marginTop: 8 }]}>{err}</Text>}
         <View style={{ flex: 1 }} />
-        <Button title={t("app.close")} onPress={onClose} />
+        <View style={s.actions}>
+          <Button grow title={t("app.close")} onPress={onClose} />
+          <Button grow title={t("empty.key")} onPress={onKey} />
+        </View>
       </View></SafeView>
     </Overlay>
   );
@@ -501,6 +500,14 @@ function IconButton({ icon, a11y, onPress }) {
 const ICONS = {
   zap: <Path d="M13 2 3 14h9l-1 8 10-12h-9l1-8z" />,
   plus: <Path d="M12 5v14M5 12h14" />,
+  qr: (
+    <>
+      <Rect x="3" y="3" width="5" height="5" rx="1" />
+      <Rect x="16" y="3" width="5" height="5" rx="1" />
+      <Rect x="3" y="16" width="5" height="5" rx="1" />
+      <Path d="M21 16h-3a2 2 0 0 0-2 2v3M21 21v.01M12 7v3a2 2 0 0 1-2 2H7M3 12h.01M12 3h.01M12 16v.01M16 12h1M21 12v.01M12 21v-1" />
+    </>
+  ),
   back: <Path d="M15 18l-6-6 6-6" />,
   settings: (
     <>
@@ -548,7 +555,7 @@ const s = StyleSheet.create({
   code: { color: C.accent, fontSize: 26, fontWeight: "700", fontVariant: ["tabular-nums"], fontFamily: MONO },
   bar: { height: 3, borderRadius: 2, backgroundColor: C.line, marginTop: 8, overflow: "hidden" },
   barFill: { height: 3 },
-  fab: { position: "absolute", zIndex: 5, right: 20, bottom: 32, width: 62, height: 62, borderRadius: 31, backgroundColor: C.accent, alignItems: "center", justifyContent: "center", elevation: 6, shadowColor: "#000", shadowOpacity: 0.3, shadowRadius: 8, shadowOffset: { width: 0, height: 4 } },
+  addBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: C.accent, alignItems: "center", justifyContent: "center" },
   toast: { position: "absolute", left: 16, right: 16, bottom: 110, backgroundColor: "#14532d", padding: 14, borderRadius: 12 },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 16, justifyContent: "center" },
   grow: { flexGrow: 1, flexBasis: 140 }, // only inside a row of actions
