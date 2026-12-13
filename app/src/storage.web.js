@@ -1,4 +1,4 @@
-// Web build: the very same storage as the old web app (web/app.js), so people who used vault2fa.io.vn
+// Web build: the very same storage as the old web app , so people who used vault2fa.io.vn
 // keep their accounts when the site switches to this build. Do not rename these keys.
 const FILE = "vault2fa:file"; // the encrypted accounts
 

@@ -3,8 +3,8 @@ import {
   base32Decode, totp, parseOtpauth, parseLines, quickCodes, formatResults, MESSAGES,
   createVault, unlockFile, seal, open, merge, emptyVault,
   syncVault, joinRemote, Conflict, cloudflareProvider, createCloudflareVault, driveProvider, pairingCode, parsePairingCode,
-} from "../web/core/index.js";
-import { DICTIONARIES } from "../web/i18n.js";
+} from "../app/core/index.js";
+import { DICTIONARIES } from "../app/src/strings.js";
 import { createServer } from "../server.js";
 
 const ascii = (s) => new TextEncoder().encode(s);
@@ -193,7 +193,7 @@ test("driveProvider: create, update, conflict detection, token refresh on 401", 
 });
 
 // ---------------- sync server (same handler as the Cloudflare Worker) ----------------
-const { server } = createServer({ root: "web", dbPath: ":memory:", port: 0, createLimit: 3 });
+const { server } = createServer({ root: "app/public", dbPath: ":memory:", port: 0, createLimit: 3 });
 afterAll(() => server.stop(true));
 const base = () => server.url.origin;
 
@@ -230,7 +230,7 @@ test("server: auth, validation, CORS, rate limit, static safety", async () => {
   const page = await fetch(base() + "/privacy.html");
   expect(page.status).toBe(200);
   expect(page.headers.get("content-security-policy")).toContain("script-src 'self' 'wasm-unsafe-eval' https://accounts.google.com/gsi/client");
-  expect((await fetch(base() + "/core/sync.js")).status).toBe(200);
+  expect((await fetch(base() + "/robots.txt")).status).toBe(200);
 });
 
 test("worker: without a D1 binding the sync API is off and assets still serve", async () => {

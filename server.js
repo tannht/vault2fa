@@ -4,7 +4,7 @@ import { join, resolve, sep } from "node:path";
 import { readFileSync } from "node:fs";
 import { handleApi } from "./worker/index.js";
 
-const WEB = join(import.meta.dir, "web");
+const HEADERS = join(import.meta.dir, "app", "public", "_headers");
 const SITE = join(import.meta.dir, "dist"); // the built website: npm run deploy, or node scripts/build.mjs
 
 // Minimal D1 shim over bun:sqlite: prepare(sql).bind(...).first() / .run()
@@ -16,9 +16,9 @@ const d1 = (db) => ({
   },
 });
 
-// Reuse the "/*" block of web/_headers (Cloudflare's format) so both deployments send the same CSP.
+// Reuse the "/*" block of app/public/_headers (Cloudflare's format) so both deployments send the same CSP.
 const STATIC_HEADERS = Object.fromEntries(
-  readFileSync(join(WEB, "_headers"), "utf8").split("\n").filter((l) => /^\s+\S+:/.test(l)).map((l) => l.trim().split(/:\s*(.*)/s).slice(0, 2)),
+  readFileSync(HEADERS, "utf8").split("\n").filter((l) => /^\s+\S+:/.test(l)).map((l) => l.trim().split(/:\s*(.*)/s).slice(0, 2)),
 );
 
 export function createServer({ root = SITE, dbPath = "data.sqlite", port = 8787, hostname, createLimit = 5, trustProxy = process.env.TRUST_PROXY === "1" } = {}) {

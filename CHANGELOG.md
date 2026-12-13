@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to the `vault2fa` npm package (`web/core`) are listed here. The format follows
+All notable changes to the `vault2fa` npm package (`app/core`) are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 The release workflow copies a version's section into its GitHub Release.
 

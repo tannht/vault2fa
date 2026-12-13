@@ -1,7 +1,7 @@
-// Reuses the web app's 11-language strings; only app-specific strings live here.
+// The 11-language strings are in strings.js; strings only the app uses live here.
 import { Platform } from "react-native";
 import { getLocales } from "expo-localization";
-import { DICTIONARIES, LANGS } from "../../web/i18n.js";
+import { DICTIONARIES, LANGS } from "./strings.js";
 
 export { LANGS };
 

@@ -1,6 +1,6 @@
 # Integrating Vault2FA into your site
 
-The core in `web/core/` (npm: `vault2fa`) has no dependencies and no UI. Your site keeps its own layout, design system
+The core in `app/core/` (npm: `vault2fa`) has no dependencies and no UI. Your site keeps its own layout, design system
 and i18n, and calls these functions. The example below is a Next.js App Router tool page at `/tools/2fa`.
 
 ## 1. Quick codes (stateless, recommended first)
@@ -48,7 +48,7 @@ export default function QuickCodes() {
 ```
 
 - **Line formats:** `SECRET`, `label|SECRET`, `a|b|…|SECRET` (the last field is the secret, the first field becomes the label), or `otpauth://totp/…`. At most 500 lines (`MAX_LINES`).
-- **Errors:** every error is an `OtpError` with a stable `code` (`INVALID_SECRET`, `ONLY_TOTP`, …). English fallbacks are in `MESSAGES`, and translations (zh, es, hi, ar, fr, bn, pt, ru, id, vi) are in `web/i18n.js` under `err.*`.
+- **Errors:** every error is an `OtpError` with a stable `code` (`INVALID_SECRET`, `ONLY_TOTP`, …). English fallbacks are in `MESSAGES`, and translations (zh, es, hi, ar, fr, bn, pt, ru, id, vi) are in `app/src/strings.js` under `err.*`.
 - **Copy-all output:** `formatResults()` produces one `<original line>|<code>` per line, the same format 2fa.live users expect.
 
 ## 2. Page hygiene for a secrets tool (important)

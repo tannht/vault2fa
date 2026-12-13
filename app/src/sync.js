@@ -1,5 +1,5 @@
 // Backup: Google Drive only (the app's appdata folder), the same file format as the old web app.
-import { driveProvider } from "../../web/core/index.js";
+import { driveProvider } from "../core/index.js";
 import { googleToken } from "./google";
 
 export const SYNC_KEY = "vault2fa:sync"; // { type: "drive" }; same key as the old web app

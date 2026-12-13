@@ -1,6 +1,6 @@
 // The app's data layer, same model as the web app: accounts sealed with a random device key,
-// backups (files) sealed with a password. All crypto comes from web/core.
-import { emptyVault, seal, open, merge, createVault, unlockFile, parseOtpauth, validateToken } from "../../web/core/index.js";
+// backups (files) sealed with a password. All crypto comes from core/.
+import { emptyVault, seal, open, merge, createVault, unlockFile, parseOtpauth, validateToken } from "../core/index.js";
 import * as store from "./storage";
 
 const DEVICE_KDF = { alg: "DEVICE" };

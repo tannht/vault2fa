@@ -1,4 +1,4 @@
-// Runs before anything else (see index.js): gives Hermes the WebCrypto pieces web/core needs.
+// Runs before anything else (see index.js): gives Hermes the WebCrypto pieces core/ needs.
 // Browsers (Expo web) already have them and are left untouched.
 import { Platform } from "react-native";
 import * as ExpoCrypto from "expo-crypto";

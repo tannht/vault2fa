@@ -1,4 +1,4 @@
-<p align="center"><img src="https://raw.githubusercontent.com/tannht/vault2fa/main/web/logo.svg" alt="Vault2FA" width="360"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/tannht/vault2fa/main/app/public/logo.svg" alt="Vault2FA" width="360"></p>
 
 # Vault2FA
 
@@ -18,8 +18,9 @@ get a code. Optionally keep an **end-to-end encrypted vault** synced through Goo
 
 ## Repository layout
 ```
-web/core/     the library (the only part published to npm, as "vault2fa"): otp, quick, vault, sync, errors + index.d.ts
-web/          the website's static files (privacy/terms pages, icons, manifest, CSP headers, SEO head, service worker) and the translations (web/i18n.js)
+app/core/     the library (the only part published to npm, as "vault2fa"): otp, quick, vault, sync, errors + index.d.ts
+app/public/   the website's static files (privacy/terms pages, icons, manifest, CSP headers, analytics)
+app/site/     the website's SEO head and service worker templates (filled in by scripts/build.mjs)
 worker/       sync API: Cloudflare Worker + D1 (also runs under Bun via server.js); not in the npm package
 app/          the app (Expo / React Native) for iPhone, Android and the website: accounts, QR scan, code without saving, Drive backup, password lock
 test/         bun test: RFC 6238 vectors, crypto, merge, sync, Drive (fake API), server
@@ -38,15 +39,11 @@ results.filter((r) => r.error).forEach((r) => console.log(r.error.code)); // e.g
 ```
 TypeScript types are included. See [docs/integration.md](https://github.com/tannht/vault2fa/blob/main/docs/integration.md) for a Next.js tool page, the vault API and sync.
 
-## Run the reference app
-| Option | Command | New device joins with |
-|---|---|---|
-| **Cloudflare** (recommended) | `npx wrangler d1 create vault2fa` → paste the id into `wrangler.toml` → set `syncUrl` in `web/config.js` → `npx wrangler deploy` | pairing code + vault password |
-| **Google Drive** | host `web/` anywhere, set `googleClientId` in `web/config.js` ([setup](#google-drive-setup)) | Google sign-in + vault password |
-| **Self-host** | set `syncUrl`, then `bun start` (behind HTTPS; `TRUST_PROXY=1` behind a reverse proxy) | pairing code + vault password |
-| **Static only** | serve `web/` from any static host | encrypted backup file |
-
-Hosting the app for others but not paying for their sync? Deploy the Worker **without** the `[[d1_databases]]` block: `/api/*` then returns 404, and users sync through Google Drive or their own Worker.
+## Run the website
+The website is the app's web build (`app/`, react-native-web). `npm run deploy` builds it into `dist/` and deploys it on a
+Cloudflare Worker; any static host serving `dist/` with the headers in `app/public/_headers` works too. Backup and sync
+go through Google Drive (set `GOOGLE_CLIENT_ID` in `.env`, [setup](#google-drive-setup)); without it, people back up
+with encrypted files.
 
 HTTPS is required outside `localhost`, because WebCrypto, service workers and the camera need a secure context.
 
@@ -54,10 +51,10 @@ HTTPS is required outside `localhost`, because WebCrypto, service workers and th
 1. Google Cloud Console → enable the **Google Drive API**.
 2. OAuth consent screen: add the scope `https://www.googleapis.com/auth/drive.appdata`. The app can only see its own hidden folder.
 3. Credentials → OAuth client ID → **Web application** → *Authorized JavaScript origins* = your site's origin.
-4. Put the client ID in `web/config.js`.
+4. Put the client ID in `.env` as `GOOGLE_CLIENT_ID` (the build passes it to the app), then `npm run deploy`.
 
 ## Phone app (preview)
-`app/` is an Expo app that reuses `web/core` and the web app's translations. It runs in **Expo Go**, so nothing has to be built:
+`app/` is an Expo app that uses the library in `app/core` and the translations in `app/src/strings.js`. It runs in **Expo Go**, so nothing has to be built:
 ```bash
 cd app && npm install
 npx expo start          # scan the QR code with Expo Go (Android) or the Camera app (iOS)
@@ -87,14 +84,14 @@ bun test          # unit + integration tests
 bun start         # http://localhost:8787 (serves dist/: build it first with node scripts/build.mjs)
 npx wrangler dev  # same app on the Workers runtime
 ```
-To add a language, copy the `en` block in `web/i18n.js`. A test checks that every language has every key and the same {placeholders}; add RTL languages to `RTL`.
-`npm run deploy` builds `dist/` (the app's web export plus `web/`) with the settings in `.env` (copy `.env.example`: Google client ID, optional
-Google Tag Manager ID, sync URL), then deploys with the git-ignored `wrangler.deploy.toml`. The Google client secret is
-never needed or shipped. Without a build step, edit `web/config.js` and `wrangler.toml` instead.
+To add a language, copy the `en` block in `app/src/strings.js`. A test checks that every language has every key and the same {placeholders}; add RTL languages to `RTL`.
+`npm run deploy` builds `dist/` (the app's web export, `app/public/`, and the head and service worker in `app/site/`) with the settings in `.env` (copy `.env.example`: Google client ID, optional
+Google Tag Manager ID), then deploys with the git-ignored `wrangler.deploy.toml`. The Google client secret is
+never needed or shipped.
 To add a sync target, implement `{ pull() → {file, rev}, push(file, rev) }` and throw `Conflict` when `rev` is stale.
 
 ## Releasing (maintainers)
-Only `web/core` is published. Add the changes under a new heading in `CHANGELOG.md`, then:
+Only `app/core` is published. Add the changes under a new heading in `CHANGELOG.md`, then:
 ```bash
 npm version patch   # or minor / major: bumps package.json and creates the vX.Y.Z tag
 git push --follow-tags

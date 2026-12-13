@@ -1,6 +1,6 @@
 name: Release
 
-# Push a tag vX.Y.Z (e.g. `npm version patch && git push --follow-tags`) to publish web/core to npm
+# Push a tag vX.Y.Z (e.g. `npm version patch && git push --follow-tags`) to publish app/core to npm
 # and create a GitHub Release whose notes are that version's CHANGELOG.md section.
 on:
   push:

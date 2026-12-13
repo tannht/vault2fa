@@ -7,10 +7,10 @@ Trình xác thực 2FA (TOTP) mã nguồn mở. Token được **mã hoá ngay t
 - **Lấy mã nhanh** (màn hình mặc định): dán `SECRET`, `tên|SECRET` hoặc `otpauth://…` theo từng dòng → mã cập nhật liên tục, tính trên trình duyệt, không lưu, không gửi đi.
 - **Mở là dùng**: quét QR hoặc nhập mã thiết lập, không cần tài khoản hay mật khẩu cho tới khi bật sao lưu.
 - Tài khoản được mã hoá trên máy; sao lưu mã hoá đầu-cuối qua Google Drive / Cloudflare (bên dưới).
-- **Thư viện** `vault2fa` (thư mục `web/core/`) không phụ thuộc framework – dùng để dựng trang tool trên site khác (ví dụ Next.js). Lỗi trả về `code` cố định để tự dịch.
+- **Thư viện** `vault2fa` (thư mục `app/core/`) không phụ thuộc framework – dùng để dựng trang tool trên site khác (ví dụ Next.js). Lỗi trả về `code` cố định để tự dịch.
 
 ```
-┌──────────── PWA (web/) – chạy offline, cài lên điện thoại/máy tính ───────────┐
+┌──────────── App (app/) – iPhone, Android, web, cài lên điện thoại/máy tính ───────────┐
 │ core/otp.js   TOTP RFC 6238 (SHA1/256/512, 6–8 số)                                 │
 │ core/vault.js file vault mã hoá: PBKDF2-SHA256 600k + AES-256-GCM, salt ngẫu nhiên │
 │ core/sync.js  provider = { pull(), push(file, rev) } + merge theo từng token        │
@@ -43,7 +43,7 @@ Bảng D1 tự tạo ở request đầu tiên. Chạy thử cục bộ: `npx wra
 1. Google Cloud Console → *APIs & Services* → bật **Google Drive API**.
 2. *OAuth consent screen*: chọn External, thêm scope `.../auth/drive.appdata` (app chỉ thấy thư mục ẩn của chính nó, không đọc được file khác của người dùng).
 3. *Credentials* → *OAuth client ID* → loại **Web application** → *Authorized JavaScript origins* = domain của PWA (ví dụ `https://vault2fa.example.workers.dev`).
-4. Dán Client ID vào `web/config.js` → `googleClientId`, rồi deploy lại.
+4. Dán Client ID vào `.env` → `GOOGLE_CLIENT_ID`, rồi `npm run deploy`.
 
 Vault nằm trong `appDataFolder` (ẩn với người dùng trong giao diện Drive).
 
@@ -62,7 +62,7 @@ TRUST_PROXY=1 bun start            # khi đứng sau reverse proxy (Caddy/Nginx)
 - ⚙ → *Yêu cầu mật khẩu khi mở*: hỏi mật khẩu mỗi lần mở, tự khoá sau 5 phút ẩn app.
 
 ## Mở rộng: thêm nơi đồng bộ mới
-Viết một object `{ pull() → {file, rev}, push(file, rev) }` trong `web/core/sync.js`, ném `Conflict` khi `rev` cũ.
+Viết một object `{ pull() → {file, rev}, push(file, rev) }` trong `app/core/sync.js`, ném `Conflict` khi `rev` cũ.
 `syncVault()` lo phần pull → merge → push → retry. Ví dụ có sẵn: `cloudflareProvider`, `driveProvider`.
 
 ## Mô hình bảo mật

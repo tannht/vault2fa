@@ -1,4 +1,4 @@
-// The pure-JS subtle must give byte-identical results to real WebCrypto for everything web/core does.
+// The pure-JS subtle must give byte-identical results to real WebCrypto for everything core/ does.
 import { expect, test } from "bun:test";
 import { subtle as js } from "./subtle.js";
 
@@ -30,12 +30,12 @@ test("PBKDF2 -> AES-GCM with AAD interoperates both ways, and tampering fails", 
   expect(js.decrypt({ ...g, additionalData: new Uint8Array(1) }, kj, cj)).rejects.toThrow();
 });
 
-test("web/core vault works on the pure-JS subtle", async () => {
+test("core vault works on the pure-JS subtle", async () => {
   const real = globalThis.crypto;
   const fake = { subtle: js, getRandomValues: (a) => real.getRandomValues(a), randomUUID: () => real.randomUUID() };
   Object.defineProperty(globalThis, "crypto", { value: fake, configurable: true, writable: true });
   try {
-    const { createVault, seal, unlockFile, emptyVault, totp, base32Decode } = await import("../../web/core/index.js");
+    const { createVault, seal, unlockFile, emptyVault, totp, base32Decode } = await import("../core/index.js");
     const s = await createVault("correct horse battery", 100000);
     const file = await seal(s, { tokens: { a: { id: "a", issuer: "X", account: "", secret: "JBSWY3DPEHPK3PXP", algorithm: "SHA1", digits: 6, period: 30, updatedAt: 1 } } });
     expect((await unlockFile(file, "correct horse battery")).data.tokens.a.issuer).toBe("X");

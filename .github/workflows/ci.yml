@@ -29,7 +29,7 @@ jobs:
       - run: bun test src/
 
   package:
-    # the published tarball must import cleanly on every supported Node and contain only web/core
+    # the published tarball must import cleanly on every supported Node and contain only app/core
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -41,11 +41,11 @@ jobs:
           node-version: ${{ matrix.node }}
       - name: Pack
         run: npm pack
-      - name: Only web/core and the standard files are published
+      - name: Only app/core and the standard files are published
         run: |
           tar -tzf vault2fa-*.tgz | sort > files.txt
           cat files.txt
-          if grep -vE '^package/(web/core/[^/]+\.(js|d\.ts)|package\.json|README(\.vi)?\.md|LICENSE)$' files.txt; then
+          if grep -vE '^package/(app/core/[^/]+\.(js|d\.ts)|package\.json|README(\.vi)?\.md|LICENSE)$' files.txt; then
             echo "::error::unexpected file in the npm package"; exit 1
           fi
       - name: Import the packed package and compute an RFC 6238 code
@@ -61,4 +61,4 @@ jobs:
           '
       - name: Type declarations compile
         if: matrix.node == 22
-        run: npx -y -p typescript@5 tsc --noEmit --strict --lib es2022,dom smoke/node_modules/vault2fa/web/core/index.d.ts
+        run: npx -y -p typescript@5 tsc --noEmit --strict --lib es2022,dom smoke/node_modules/vault2fa/app/core/index.d.ts

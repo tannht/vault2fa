@@ -1,4 +1,4 @@
-// The slice of WebCrypto that web/core uses, in pure JS, for runtimes without crypto.subtle (Hermes in Expo Go).
+// The slice of WebCrypto that core/ uses, in pure JS, for runtimes without crypto.subtle (Hermes in Expo Go).
 // Keys are plain objects that keep their bytes private to this module.
 import { hmac } from "@noble/hashes/hmac.js";
 import { sha256, sha512 } from "@noble/hashes/sha2.js";

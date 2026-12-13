@@ -1,4 +1,4 @@
-// Vault2FA for phones: the same model as the web app (web/app.js), as one small React Native app.
+// Vault2FA: one React Native app for iPhone, Android and the website (react-native-web).
 // Screens: account list (home), "code without saving" (quick), plus sheets for add, scan, settings and passwords.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Alert, AppState, BackHandler, FlatList, I18nManager, Image, Keyboard, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
@@ -7,7 +7,7 @@ import { StatusBar } from "expo-status-bar";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Clipboard from "expo-clipboard";
-import { base32Decode, totp, remaining, parseLines, quickCodes, formatResults, createVault, unlockFile, open, merge, syncVault, OtpError } from "../web/core/index.js";
+import { base32Decode, totp, remaining, parseLines, quickCodes, formatResults, createVault, unlockFile, open, merge, syncVault, OtpError } from "./core/index.js";
 import { t, errText, isRTL, lang, LANGS, setLang } from "./src/i18n";
 import { loadVault, unlockVault, eraseVault, saveVault, accounts, withTokens, withoutToken, parseInput, exportBackup, readBackup, requirePassword, dropPassword, keepBackupSession, readSetting, writeSetting } from "./src/vault";
 import { providerFor, SYNC_KEY } from "./src/sync";

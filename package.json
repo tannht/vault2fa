@@ -13,8 +13,8 @@
     "url": "https://github.com/tannht/vault2fa/issues"
   },
   "type": "module",
-  "main": "./web/core/index.js",
-  "types": "./web/core/index.d.ts",
+  "main": "./app/core/index.js",
+  "types": "./app/core/index.d.ts",
   "keywords": [
     "2fa",
     "totp",
@@ -28,12 +28,12 @@
   ],
   "exports": {
     ".": {
-      "types": "./web/core/index.d.ts",
-      "default": "./web/core/index.js"
+      "types": "./app/core/index.d.ts",
+      "default": "./app/core/index.js"
     }
   },
   "files": [
-    "web/core"
+    "app/core"
   ],
   "sideEffects": false,
   "engines": {
