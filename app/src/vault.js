@@ -4,26 +4,42 @@ import { emptyVault, seal, open, merge, createVault, unlockFile, parseOtpauth, v
 import * as store from "./storage";
 
 const DEVICE_KDF = { alg: "DEVICE" };
-const b64 = (u) => btoa(String.fromCharCode(...u));
-const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
-// Returns { session, vault, reset }. reset = a vault existed but this device's key can't open it (it is kept aside).
-export async function loadVault() {
-  let raw = await store.getDeviceKey(); // a keychain error propagates: never replace a key we merely failed to read
-  if (!raw) {
-    raw = b64(crypto.getRandomValues(new Uint8Array(32)));
-    await store.setDeviceKey(raw);
-  }
-  const key = await crypto.subtle.importKey("raw", unb64(raw), { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
-  const session = { key, kdf: DEVICE_KDF };
-  const file = await store.readVault();
-  if (!file) return { session, vault: emptyVault(), reset: false };
+const kdfOf = (file) => {
   try {
-    return { session, vault: await open(session, file), reset: false };
+    return JSON.parse(file).kdf;
   } catch {
-    await store.keepUnreadable(file);
-    return { session, vault: emptyVault(), reset: true };
+    return null;
   }
+};
+
+// Returns one of:
+//  { locked: true }                     – the accounts are sealed with the backup password ("Require password"): ask for it
+//  { session, vault, reset, unsaved }   – reset: a vault existed but this device's key can't open it (kept aside, never overwritten)
+//                                         unsaved: the device key couldn't be stored (private browsing)
+export async function loadVault() {
+  const file = await store.readVault();
+  const kdf = file && kdfOf(file);
+  if (kdf && kdf.alg !== "DEVICE") return { locked: true };
+  const key = await store.loadDeviceKey();
+  if (file && key) {
+    const session = { key, kdf: DEVICE_KDF };
+    try {
+      return { session, vault: await open(session, file), reset: false, backup: await store.loadBackup() };
+    } catch {}
+  }
+  if (file) await store.keepUnreadable(file);
+  const made = await store.createDeviceKey();
+  const session = { key: made.key, kdf: DEVICE_KDF };
+  const vault = emptyVault();
+  await store.writeVault(await seal(session, vault));
+  return { session, vault, reset: !!file, unsaved: !made.saved, backup: null };
+}
+
+// "Require password": the accounts on this device are sealed with the backup password
+export async function unlockVault(password) {
+  const { session, data } = await unlockFile(await store.readVault(), password);
+  return { session, vault: data, backup: session };
 }
 
 export const saveVault = async (session, vault) => store.writeVault(await seal(session, vault));

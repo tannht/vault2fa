@@ -8,8 +8,29 @@ const KEY = "vault2fa.device";
 const KEY_OPTS = { keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY };
 const vaultFile = () => new File(Paths.document, "vault2fa.json");
 
-export const getDeviceKey = () => SecureStore.getItemAsync(KEY, KEY_OPTS);
-export const setDeviceKey = (b64) => SecureStore.setItemAsync(KEY, b64, KEY_OPTS);
+const b64 = (u) => btoa(String.fromCharCode(...u));
+const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const importKey = (raw) => crypto.subtle.importKey("raw", unb64(raw), { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);
+
+// a keychain read error propagates: never replace a key we merely failed to read
+export async function loadDeviceKey() {
+  const raw = await SecureStore.getItemAsync(KEY, KEY_OPTS);
+  return raw ? importKey(raw) : null;
+}
+export async function createDeviceKey() {
+  const raw = b64(crypto.getRandomValues(new Uint8Array(32)));
+  await SecureStore.setItemAsync(KEY, raw, KEY_OPTS);
+  return { key: await importKey(raw), saved: true };
+}
+
+// shortcut: the backup-password session isn't kept on phones (asked again after a restart); keep it in the keychain if that gets annoying.
+export const loadBackup = async () => null;
+export const saveBackup = async () => {};
+
+// small settings (sync target); the keychain, because a sync target holds an access token
+const itemKey = (k) => k.replace(/[^\w.-]/g, "_");
+export const getItem = (k) => SecureStore.getItemAsync(itemKey(k), KEY_OPTS);
+export const setItem = (k, v) => (v == null ? SecureStore.deleteItemAsync(itemKey(k), KEY_OPTS) : SecureStore.setItemAsync(itemKey(k), v, KEY_OPTS));
 
 export async function readVault() {
   const f = vaultFile();

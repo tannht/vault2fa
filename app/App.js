@@ -9,7 +9,7 @@ import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Clipboard from "expo-clipboard";
 import { base32Decode, totp, remaining, parseLines, quickCodes, formatResults } from "../web/core/index.js";
 import { t, errText, isRTL } from "./src/i18n";
-import { loadVault, saveVault, accounts, withTokens, withoutToken, parseInput, exportBackup, readBackup, importBackup } from "./src/vault";
+import { loadVault, unlockVault, saveVault, accounts, withTokens, withoutToken, parseInput, exportBackup, readBackup, importBackup } from "./src/vault";
 
 I18nManager.allowRTL(isRTL);
 const C = { bg: "#0f172a", card: "#1e293b", fg: "#f1f5f9", muted: "#94a3b8", accent: "#22c55e", danger: "#f87171", line: "#334155" };
@@ -59,7 +59,7 @@ export default function App() {
 }
 
 function Main() {
-  const [state, setState] = useState(null); // { session, vault }
+  const [state, setState] = useState(null); // { session, vault, backup } | { locked: true }
   const [fatal, setFatal] = useState(null);
   const [screen, setScreen] = useState("home");
   const [sheet, setSheet] = useState(null); // "add" | "scan" | "settings"
@@ -76,15 +76,17 @@ function Main() {
 
   useEffect(() => {
     loadVault()
-      .then(({ session, vault, reset }) => {
-        setState({ session, vault });
-        if (!accounts(vault).length) setScreen("quick"); // same default as the web app
-        if (reset) showToast(t("status.reset"), true);
+      .then((r) => {
+        setState(r);
+        if (r.locked) return;
+        if (!accounts(r.vault).length) setScreen("quick"); // same default as the web app
+        if (r.reset) showToast(t("status.reset"), true);
+        else if (r.unsaved) showToast(t("status.noStorage"), true);
       })
       .catch((e) => setFatal(errText(e)));
   }, [showToast]);
 
-  const list = useMemo(() => (state ? accounts(state.vault) : []), [state]);
+  const list = useMemo(() => (state?.vault ? accounts(state.vault) : []), [state]);
 
   async function update(nextVault) {
     await saveVault(state.session, nextVault); // saved before it is shown, so what you see is on disk
@@ -107,6 +109,7 @@ function Main() {
 
   if (fatal) return <Centered><Text style={[s.text, { color: C.danger }]}>{fatal}</Text></Centered>;
   if (!state) return <Centered><ActivityIndicator color={C.accent} /></Centered>;
+  if (state.locked) return <Unlock onOpen={setState} />;
 
   return (
     <SafeAreaView style={s.root} edges={["top", "left", "right"]}>
@@ -161,6 +164,36 @@ function Main() {
         pw.resolve(v);
         setPw(null);
       }} />
+    </SafeAreaView>
+  );
+}
+
+function Unlock({ onOpen }) {
+  const [value, setValue] = useState("");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function submit() {
+    if (busy || !value) return;
+    setBusy(true);
+    setErr("");
+    await new Promise((r) => setTimeout(r, 50)); // let the spinner paint before the slow key derivation
+    try {
+      onOpen(await unlockVault(value));
+    } catch (e) {
+      setErr(errText(e));
+      setBusy(false);
+    }
+  }
+  return (
+    <SafeAreaView style={s.root}>
+      <ScrollView contentContainerStyle={s.empty} keyboardShouldPersistTaps="handled">
+        <Text style={s.h2}>{t("unlock.title")}</Text>
+        <Text style={s.label}>{t("pw.label")}</Text>
+        <TextInput style={s.input} value={value} onChangeText={setValue} secureTextEntry autoCapitalize="none" autoCorrect={false} editable={!busy} onSubmitEditing={submit} autoFocus />
+        {busy && <View style={[s.row, { marginTop: 4 }]}><ActivityIndicator color={C.accent} /><Text style={[s.muted, { flex: 1 }]}>{t("status.busy")}</Text></View>}
+        {!!err && <Text style={{ color: C.danger }}>{err}</Text>}
+        <Button primary title={t("unlock.submit")} onPress={submit} disabled={busy} />
+      </ScrollView>
     </SafeAreaView>
   );
 }
