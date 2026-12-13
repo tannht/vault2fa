@@ -18,7 +18,7 @@ I18nManager.allowRTL(isRTL);
 const C = { bg: "#0f172a", card: "#1e293b", fg: "#f1f5f9", muted: "#94a3b8", accent: "#22c55e", danger: "#f87171", line: "#334155" };
 const MONO = Platform.select({ ios: "Menlo", android: "monospace", default: "monospace" });
 const group = (code) => (code.length === 6 ? code.slice(0, 3) + " " + code.slice(3) : code);
-const LOGO = require("./assets/splash-icon.png"); // the rounded app icon, transparent corners
+const LOGO = require("./assets/logo.png"); // the rounded app icon, transparent corners (not the splash image)
 const WEB = Platform.OS === "web";
 // offline app shell on the website (dist/sw.js, written by scripts/build.mjs); absent in `expo start`, where this just fails
 if (WEB && !__DEV__ && "serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
@@ -419,6 +419,7 @@ function Main() {
         <View style={s.row}>
           <Image source={LOGO} style={{ width: 34, height: 34 }} accessibilityIgnoresInvertColors />
           <Text style={s.brand}>Vault2FA</Text>
+          <Text style={s.version}>v{appInfo.version}</Text>
         </View>
         <View style={s.row}>
           {!!cfg && <SyncChip chip={chip} onPress={syncNow} />}
@@ -809,9 +810,6 @@ function Footer({ onLang }) {
       <Text style={s.footText}>
         {t("footer.linked")}: <Link url="https://blinky.io.vn/">Blinky</Link> · <Link url="https://aurion.io.vn/">Aurion</Link>
       </Text>
-      <Text style={s.footText}>
-        <Link url={`https://github.com/tannht/vault2fa/releases/tag/vault2fa-v${appInfo.version}`}>vault2fa-v{appInfo.version}</Link>
-      </Text>
     </View>
   );
 }
@@ -966,6 +964,7 @@ const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: C.bg },
   topbar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 8 },
   brand: { color: C.fg, fontSize: 22, fontWeight: "800" },
+  version: { color: C.muted, fontSize: 11, alignSelf: "flex-end", marginBottom: 3, marginLeft: -4 },
   row: { flexDirection: "row", alignItems: "center", gap: 8 },
   text: { color: C.fg, fontSize: 16 },
   muted: { color: C.muted, fontSize: 14, lineHeight: 20 },
