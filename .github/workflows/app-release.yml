@@ -1,7 +1,7 @@
 name: App release
 
 # Builds the phone app and publishes a GitHub Release with the builds and notes.
-#   Release: bump "version" in app/app.json, commit, then `git tag app-v1.2.3 && git push origin app-v1.2.3`.
+#   Release: bump "version" in app/app.json, commit, then `git tag vault2fa-v1.2.3 && git push origin vault2fa-v1.2.3`.
 #   Test build only: run this workflow by hand (Actions > App release > Run workflow); builds are kept as artifacts.
 # Settings (repository Settings > Secrets and variables > Actions):
 #   variables EXPO_PUBLIC_GOOGLE_CLIENT_ID, EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID  Google Drive backup (see app/.env.example)
@@ -10,7 +10,7 @@ name: App release
 #     not for Google Play).
 on:
   push:
-    tags: ["app-v*.*.*"]
+    tags: ["vault2fa-v*.*.*"]
   workflow_dispatch:
 
 permissions:
@@ -35,7 +35,7 @@ jobs:
       - id: v
         run: |
           version=$(node -p 'require("./app/app.json").expo.version')
-          if [ "$GITHUB_REF_TYPE" = tag ] && [ "app-v$version" != "$GITHUB_REF_NAME" ]; then
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "vault2fa-v$version" != "$GITHUB_REF_NAME" ]; then
             echo "::error::tag $GITHUB_REF_NAME does not match app/app.json version $version"; exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -80,13 +80,13 @@ jobs:
             echo "::warning::no ANDROID_KEYSTORE_BASE64 secret: the APK is signed with the debug key"
             signed=debug
           fi
-          mv "$apk" "Vault2FA-${{ needs.version.outputs.version }}.apk"
+          mv "$apk" "vault2fa-v${{ needs.version.outputs.version }}.apk"
           echo "$signed" > android-signing.txt
       - uses: actions/upload-artifact@v5
         with:
           name: android
           path: |
-            Vault2FA-*.apk
+            vault2fa-v*.apk
             android-signing.txt
 
   ios:
@@ -112,11 +112,11 @@ jobs:
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO | tail -n 40
           cd build/Build/Products/Release-iphonesimulator
-          ditto -c -k --keepParent Vault2FA.app "$GITHUB_WORKSPACE/Vault2FA-${{ needs.version.outputs.version }}-ios-simulator.zip"
+          ditto -c -k --keepParent Vault2FA.app "$GITHUB_WORKSPACE/vault2fa-v${{ needs.version.outputs.version }}-ios-simulator.zip"
       - uses: actions/upload-artifact@v5
         with:
           name: ios
-          path: Vault2FA-*-ios-simulator.zip
+          path: vault2fa-v*-ios-simulator.zip
 
   release:
     needs: [version, android, ios]
@@ -125,7 +125,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          fetch-depth: 0 # the notes list the commits since the previous app tag
+          fetch-depth: 0 # the notes list the commits since the previous release tag
       - uses: actions/download-artifact@v5
         with:
           path: out
@@ -134,18 +134,18 @@ jobs:
         env:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
-          prev=$(git tag --list 'app-v*' --sort=-v:refname | grep -vx "$GITHUB_REF_NAME" | head -1 || true)
+          prev=$(git tag --list 'vault2fa-v*' --sort=-v:refname | grep -vx "$GITHUB_REF_NAME" | head -1 || true)
           range=${prev:+$prev..}$GITHUB_REF_NAME
           {
             echo "## What's new"
             git log --no-merges --format='- %s' "$range" -- app
             echo
             echo "## Downloads"
-            echo "- **Android**: \`Vault2FA-$VERSION.apk\`. Open it on the phone to install (allow installs from this source)."
+            echo "- **Android**: \`vault2fa-v$VERSION.apk\`. Open it on the phone to install (allow installs from this source)."
             if [ "$(cat out/android-signing.txt)" = debug ]; then
               echo "  Signed with the development key: for testing; it can't update a Google Play install."
             fi
-            echo "- **iOS**: \`Vault2FA-$VERSION-ios-simulator.zip\` runs in the iOS Simulator only (unzip, drag the app"
+            echo "- **iOS**: \`vault2fa-v$VERSION-ios-simulator.zip\` runs in the iOS Simulator only (unzip, drag the app"
             echo "  onto a simulator). An iPhone build needs an Apple Developer account."
             echo "- **Web**: https://vault2fa.io.vn"
             if [ -n "$prev" ]; then
@@ -160,10 +160,10 @@ jobs:
           VERSION: ${{ needs.version.outputs.version }}
         run: |
           pre=""; case "$VERSION" in *-*) pre="--prerelease";; esac
-          files="out/Vault2FA-$VERSION.apk out/Vault2FA-$VERSION-ios-simulator.zip"
+          files="out/vault2fa-v$VERSION.apk out/vault2fa-v$VERSION-ios-simulator.zip"
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release edit "$GITHUB_REF_NAME" --notes-file notes.md
             gh release upload "$GITHUB_REF_NAME" $files --clobber
           else
-            gh release create "$GITHUB_REF_NAME" --title "Vault2FA app $VERSION" --notes-file notes.md --verify-tag $pre $files
+            gh release create "$GITHUB_REF_NAME" --title "vault2fa-v$VERSION" --notes-file notes.md --verify-tag $pre $files
           fi
