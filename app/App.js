@@ -9,7 +9,7 @@ import { CameraView, useCameraPermissions } from "expo-camera";
 import * as Clipboard from "expo-clipboard";
 import { base32Decode, totp, remaining, parseLines, quickCodes, formatResults, createVault, unlockFile, open, merge, syncVault, OtpError } from "./core/index.js";
 import { t, errText, isRTL, lang, LANGS, setLang } from "./src/i18n";
-import { loadVault, unlockVault, eraseVault, saveVault, accounts, withTokens, withoutToken, parseInput, exportBackup, readBackup, requirePassword, dropPassword, keepBackupSession, readSetting, writeSetting } from "./src/vault";
+import { loadVault, unlockVault, eraseVault, bioAvailable, bioEnabled, enableBio, disableBio, refreshBio, unlockWithBio, saveVault, accounts, withTokens, withoutToken, parseInput, exportBackup, readBackup, requirePassword, dropPassword, keepBackupSession, readSetting, writeSetting } from "./src/vault";
 import { providerFor, SYNC_KEY } from "./src/sync";
 import { driveAvailable, googleToken, forgetGoogle } from "./src/google";
 
@@ -85,6 +85,7 @@ function Main() {
   const [state, setStateRaw] = useState(null); // { session, vault, backup } | { locked: true }
   const [fatal, setFatal] = useState(null);
   const [screen, setScreenState] = useState(() => (WEB && location.hash === "#quick" ? "quick" : "home"));
+  const [bio, setBio] = useState(false); // Face ID / fingerprint unlock is on
   const [, setLangTick] = useState(0); // re-render everything after a language change
   const [sheet, setSheetState] = useState(null); // "add" | "scan" | "settings"
   const [pw, setPw] = useState(null); // { kind, check, resolve }
@@ -136,6 +137,7 @@ function Main() {
   async function enter(r) {
     setState(r);
     if (r.locked) return;
+    setBio(await bioEnabled());
     const saved = JSON.parse((await readSetting(SYNC_KEY).catch(() => null)) || "null");
     setCfg(saved?.type === "drive" ? saved : null); // Google Drive only: an old own-server setting is ignored
     sync();
@@ -201,6 +203,7 @@ function Main() {
       // one password for everything when the app is locked: re-seal this device's copy with it
       await saveVault(b, c.vault);
       setState({ ...c, session: b, backup: b });
+      await refreshBio(b, t("bio.prompt"));
     } else {
       setState({ ...c, backup: b });
       await keepBackupSession(b);
@@ -301,10 +304,22 @@ function Main() {
       } else {
         const session = await dropPassword(c.backup, c.vault);
         setState({ ...c, session });
+        await disableBio();
+        setBio(false);
         showToast(t("status.lockOff"));
       }
     } catch (e) {
       if (e?.code !== "JOIN_CANCELLED") showToast(errText(e), true);
+    }
+  }
+  async function setBioOn(want) {
+    try {
+      if (want) await enableBio(cur.current.session, t("bio.prompt"));
+      else await disableBio();
+      setBio(want);
+      if (want) showToast(t("bio.on"));
+    } catch (e) {
+      showToast(errText(e), true); // e.g. the prompt was cancelled, or no face/fingerprint is enrolled
     }
   }
   function lock() {
@@ -392,7 +407,7 @@ function Main() {
       {sheet === "settings" && (
         <SettingsSheet onClose={() => setSheet(null)} cfg={cfg} lastSync={lastSync} locked={lockModeOf(state)}
           onDrive={driveFlow} onSyncNow={syncNow} onBackupOff={backupOff} onLang={() => setSheet("lang")}
-          onLock={setLock} onLockNow={lock} onExport={onExport} onImport={onImport} />
+          onLock={setLock} onLockNow={lock} onExport={onExport} onImport={onImport} bio={bio} onBio={setBioOn} />
       )}
       {sheet === "lang" && <LangSheet onClose={() => setSheet(null)} onPick={chooseLang} />}
       <PasswordSheet req={pw} onDone={(v) => {
@@ -405,17 +420,29 @@ function Main() {
 
 function Unlock({ onOpen }) {
   const [forgot, setForgot] = useState(0); // 0 password, 1 explained, 2 asked to confirm the erase
+  const [canBio, setCanBio] = useState(false);
+  const bioFailed = useRef(false); // the stored key is gone or stale: store it again once the password works
   const [value, setValue] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const reportUnlockErrors = (fn) => () => fn().catch((e) => setErr(errText(e)));
+  async function tryBio() {
+    const r = await unlockWithBio(t("bio.prompt"));
+    if (r) return onOpen(r);
+    bioFailed.current = true; // cancelled counts too: harmless, it only re-saves the same key
+  }
+  useEffect(() => {
+    bioEnabled().then((on) => on && (setCanBio(true), tryBio()));
+  }, []);
   async function submit() {
     if (busy || !value) return;
     setBusy(true);
     setErr("");
     await new Promise((r) => setTimeout(r, 50)); // let the spinner paint before the slow key derivation
     try {
-      onOpen(await unlockVault(value));
+      const r = await unlockVault(value);
+      if (bioFailed.current) await refreshBio(r.session, t("bio.prompt"));
+      onOpen(r);
     } catch (e) {
       setErr(errText(e));
       setBusy(false);
@@ -431,6 +458,7 @@ function Unlock({ onOpen }) {
         {busy && <View style={[s.row, { marginTop: 4 }]}><ActivityIndicator color={C.accent} /><Text style={[s.muted, { flex: 1 }]}>{t("status.busy")}</Text></View>}
         {!!err && <Text style={{ color: C.danger }}>{err}</Text>}
         <Button primary title={t("unlock.submit")} onPress={submit} disabled={busy} />
+        {canBio && <Button title={t("bio.use")} onPress={tryBio} disabled={busy} />}
         {forgot === 0 ? (
           <Pressable onPress={() => setForgot(1)} accessibilityRole="button" style={{ padding: 10 }}><Text style={s.link}>{t("forgot.link")}</Text></Pressable>
         ) : (
@@ -653,7 +681,7 @@ function ScanSheet({ visible, onClose, onToken, onKey }) {
   );
 }
 
-function SettingsSheet({ onClose, cfg, lastSync, locked, onDrive, onSyncNow, onBackupOff, onLang, onLock, onLockNow, onExport, onImport }) {
+function SettingsSheet({ onClose, cfg, lastSync, locked, onDrive, onSyncNow, onBackupOff, onLang, onLock, onLockNow, onExport, onImport, bio, onBio }) {
   const state = cfg
     ? t("backup.drive") + (lastSync ? " · " + new Date(lastSync).toLocaleTimeString(lang) : "")
     : t("backup.off");
@@ -672,6 +700,15 @@ function SettingsSheet({ onClose, cfg, lastSync, locked, onDrive, onSyncNow, onB
           <Switch value={locked} onValueChange={onLock} trackColor={{ true: C.accent, false: C.line }} accessibilityLabel={t("security.lock")} />
         </View>
         <Text style={s.muted}>{t("security.lockHelp")}</Text>
+        {locked && bioAvailable() && (
+          <>
+            <View style={[s.row, { justifyContent: "space-between" }]}>
+              <Text style={[s.text, { flex: 1 }]}>{t("bio.label")}</Text>
+              <Switch value={bio} onValueChange={onBio} trackColor={{ true: C.accent, false: C.line }} accessibilityLabel={t("bio.label")} />
+            </View>
+            <Text style={s.muted}>{t("bio.help")}</Text>
+          </>
+        )}
         {locked && <Button title={t("menu.lock")} onPress={onLockNow} />}
 
         <Text style={[s.section, { marginTop: 12 }]}>{t("file.title")}</Text>

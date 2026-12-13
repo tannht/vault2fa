@@ -42,6 +42,12 @@ test("core vault works on the pure-JS subtle", async () => {
     expect(unlockFile(file, "wrong password!!")).rejects.toMatchObject({ code: "DECRYPT_FAILED" });
     expect(await totp(base32Decode("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"), {}, 59000)).toBe("287082"); // RFC 6238
     expect(emptyVault().tokens).toEqual({});
+    // biometric unlock: the password key's bytes, imported again, open the same file (no slow key derivation)
+    const { rawKeyBytes } = await import("./subtle.js");
+    const again = { key: await js.importKey("raw", rawKeyBytes(s.key), { name: "AES-GCM" }, false, ["encrypt", "decrypt"]), kdf: s.kdf };
+    const { open } = await import("../core/index.js");
+    expect((await open(again, file)).tokens.a.issuer).toBe("X");
+    expect(rawKeyBytes({})).toBe(null);
   } finally {
     Object.defineProperty(globalThis, "crypto", { value: real, configurable: true, writable: true });
   }
