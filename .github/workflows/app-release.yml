@@ -133,7 +133,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0 # the notes list the commits since the previous release tag
-      - uses: actions/download-artifact@v5
+      - uses: actions/download-artifact@v8
         with:
           path: out
           merge-multiple: true
