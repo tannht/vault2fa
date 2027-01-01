@@ -82,7 +82,7 @@ jobs:
           fi
           mv "$apk" "vault2fa-v${{ needs.version.outputs.version }}.apk"
           echo "$signed" > android-signing.txt
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: android
           path: |
@@ -115,12 +115,12 @@ jobs:
           }
           cd build/Build/Products/Release-iphonesimulator
           ditto -c -k --keepParent Vault2FA.app "$GITHUB_WORKSPACE/vault2fa-v${{ needs.version.outputs.version }}-ios-simulator.zip"
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: ios-build-log
           path: ${{ runner.temp }}/xcodebuild.log
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@v7
         with:
           name: ios
           path: vault2fa-v*-ios-simulator.zip
